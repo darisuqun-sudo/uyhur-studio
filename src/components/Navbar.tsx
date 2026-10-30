@@ -23,21 +23,33 @@ import {
   X,
   Globe,
   Compass,
+  LayoutDashboard,
+  User,
+  LogIn,
+  LogOut,
+  ShieldCheck,
 } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
+import { useAuth } from '../context/AuthContext';
 
 export const Navbar: React.FC = () => {
   const pathname = usePathname();
   const { language, setLanguage, theme, setTheme, t } = useSettings();
+  const { user, isAdmin, openAuthModal, logout } = useAuth();
   const [toolsDropdownOpen, setToolsDropdownOpen] = useState(false);
+  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
   // Close dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setToolsDropdownOpen(false);
+      }
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setUserDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -321,9 +333,22 @@ export const Navbar: React.FC = () => {
               <History className="w-3.5 h-3.5 text-slate-400" />
               <span>{t.navHistory}</span>
             </Link>
+
+            {/* Direct Quick Link: Admin Panel */}
+            <Link
+              href="/admin"
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition ${
+                pathname === '/admin'
+                  ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 ring-1 ring-purple-500/30'
+                  : 'text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40'
+              }`}
+            >
+              <LayoutDashboard className="w-3.5 h-3.5 text-purple-500" />
+              <span>ئارقا سۇپا</span>
+            </Link>
           </div>
 
-          {/* 3. Utility Actions (Language, Theme, Settings, Mobile Button) */}
+          {/* 3. Utility Actions (Language, Theme, Settings, Auth, Mobile Button) */}
           <div className="flex items-center gap-2 flex-shrink-0">
             {/* Language Switcher */}
             <button
@@ -361,6 +386,64 @@ export const Navbar: React.FC = () => {
               <Settings className="w-4 h-4" />
             </Link>
 
+            {/* User Account / Login Button */}
+            {user ? (
+              <div className="relative" ref={userMenuRef}>
+                <button
+                  onClick={() => setUserDropdownOpen(!userDropdownOpen)}
+                  className="flex items-center gap-2 p-1 ps-2.5 pe-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-200 transition shadow-sm"
+                >
+                  <span className="hidden sm:inline-block max-w-[100px] truncate font-sans">
+                    {user.fullName || user.username}
+                  </span>
+                  <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center text-xs font-bold shadow-sm">
+                    {user.fullName?.slice(0, 1) || user.email.slice(0, 1).toUpperCase()}
+                  </div>
+                </button>
+
+                {userDropdownOpen && (
+                  <div className="absolute top-full mt-2 end-0 w-48 p-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl z-50 space-y-1 text-xs animate-in fade-in zoom-in-95 duration-150">
+                    <div className="p-2 border-b border-slate-100 dark:border-slate-800">
+                      <span className="font-bold text-slate-900 dark:text-white block truncate">
+                        {user.fullName}
+                      </span>
+                      <span className="text-[10px] text-slate-400 truncate block font-sans">
+                        {user.email}
+                      </span>
+                    </div>
+
+                    <Link
+                      href="/admin"
+                      onClick={() => setUserDropdownOpen(false)}
+                      className="flex items-center gap-2 p-2 rounded-xl text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold"
+                    >
+                      <LayoutDashboard className="w-3.5 h-3.5 text-purple-500" />
+                      <span>ئارقا باشقۇرۇش</span>
+                    </Link>
+
+                    <button
+                      onClick={() => {
+                        logout();
+                        setUserDropdownOpen(false);
+                      }}
+                      className="w-full flex items-center gap-2 p-2 rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-semibold transition"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>ھېساباتتىن چىقىش</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                onClick={() => openAuthModal('login')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>كىرىش</span>
+              </button>
+            )}
+
             {/* Mobile Hamburger Button */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -388,6 +471,16 @@ export const Navbar: React.FC = () => {
           >
             <Sparkles className="w-4 h-4" />
             <span>{t.navHome}</span>
+          </Link>
+
+          {/* Admin link in mobile */}
+          <Link
+            href="/admin"
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-bold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 transition"
+          >
+            <LayoutDashboard className="w-4 h-4" />
+            <span>ئارقا سۇپا باشقۇرۇش تاختىسى</span>
           </Link>
 
           {/* Categorized Tools List */}
@@ -422,7 +515,7 @@ export const Navbar: React.FC = () => {
             </div>
           ))}
 
-          {/* Bottom Tools: History & Settings */}
+          {/* Bottom Tools: History, Settings, Auth */}
           <div className="pt-3 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 gap-2">
             <Link
               href="/history"
@@ -441,6 +534,19 @@ export const Navbar: React.FC = () => {
               <span>{t.navSettings}</span>
             </Link>
           </div>
+
+          {!user && (
+            <button
+              onClick={() => {
+                setMobileMenuOpen(false);
+                openAuthModal('login');
+              }}
+              className="w-full py-3 bg-blue-600 text-white rounded-2xl text-xs font-bold transition flex items-center justify-center gap-2"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>ھېساباتقا كىرىش ياكى تىزىملىتىش</span>
+            </button>
+          )}
         </div>
       )}
     </nav>

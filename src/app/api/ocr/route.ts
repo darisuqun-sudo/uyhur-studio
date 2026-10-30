@@ -1,7 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { resolveGeminiDirectModel, resolveOpenRouterModel } from '@/lib/api-helpers';
+import { apiRateLimiter, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = getClientIp(req);
+    const rateCheck = apiRateLimiter.check(25, clientIp);
+    if (!rateCheck.success) {
+      return NextResponse.json(
+        { error: 'سۈرئىتىڭىز بەك تېز بولۇپ كەتتى. سەل ساقلاپ قايتا سىناڭ.' },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
     const {
       image,
@@ -14,6 +25,14 @@ export async function POST(req: NextRequest) {
 
     if (!image) {
       return NextResponse.json({ error: 'Image is required' }, { status: 400 });
+    }
+
+    // Protect against huge base64 payloads (> 12MB string ~= 9MB file)
+    if (typeof image === 'string' && image.length > 12 * 1024 * 1024) {
+      return NextResponse.json(
+        { error: 'سۈرەت ھۆججىتى بەك چوڭ. ئەڭ چوڭ بولغاندا 10MB غىچە بولغان سۈرەتنى يۈكلەڭ.' },
+        { status: 413 }
+      );
     }
 
     const effectiveGeminiKey =
@@ -36,48 +55,51 @@ export async function POST(req: NextRequest) {
 
     // 1. Try Direct Gemini Vision if Gemini key available
     if (effectiveGeminiKey) {
-      try {
-        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${effectiveGeminiKey}`;
-        const geminiRes = await fetch(geminiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  {
-                    text: 'You are an advanced optical character recognition (OCR) and document intelligence system. Extract all text clearly and completely from this image. If it contains Uyghur (Arabic script), retain proper spelling, punctuation, and formatting. If multilingual, extract faithfully. Output ONLY the extracted text.',
-                  },
-                  {
-                    inlineData: {
-                      mimeType,
-                      data: base64Data,
-                    },
-                  },
-                ],
-              },
-            ],
-          }),
-        });
+      const actualGeminiModel = resolveGeminiDirectModel(model);
+      const candidates = [actualGeminiModel, 'gemini-1.5-flash'];
 
-        if (geminiRes.ok) {
-          const data = await geminiRes.json();
-          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-          if (text) {
-            return NextResponse.json({ text, model, provider: 'gemini-vision' });
+      for (const cand of candidates) {
+        try {
+          const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${cand}:generateContent?key=${effectiveGeminiKey}`;
+          const geminiRes = await fetch(geminiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    {
+                      text: 'You are an advanced optical character recognition (OCR) and document intelligence system. Extract all text clearly and completely from this image. If it contains Uyghur (Arabic script), retain proper spelling, punctuation, and formatting. If multilingual, extract faithfully. Output ONLY the extracted text.',
+                    },
+                    {
+                      inlineData: {
+                        mimeType,
+                        data: base64Data,
+                      },
+                    },
+                  ],
+                },
+              ],
+            }),
+          });
+
+          if (geminiRes.ok) {
+            const data = await geminiRes.json();
+            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            if (text) {
+              return NextResponse.json({ text, model: cand, provider: 'gemini-vision' });
+            }
           }
+        } catch (err) {
+          console.warn('Direct Gemini Vision API call error on model ' + cand + ':', err);
         }
-      } catch (err) {
-        console.warn('Direct Gemini Vision API call error:', err);
       }
     }
 
     // 2. Try OpenRouter Vision if OpenRouter key available
     if (effectiveOpenRouterKey) {
       try {
-        const actualModel = model.startsWith('gemini-direct:')
-          ? 'google/' + model.replace('gemini-direct:', '')
-          : model;
+        const actualModel = resolveOpenRouterModel(model);
 
         const openRouterUrl = 'https://openrouter.ai/api/v1/chat/completions';
         const orRes = await fetch(openRouterUrl, {

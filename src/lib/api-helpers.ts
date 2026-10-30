@@ -12,6 +12,25 @@ export interface AIRequestPayload {
   geminiApiKey?: string;
 }
 
+export function resolveGeminiDirectModel(rawModel: string): string {
+  let m = rawModel.replace('gemini-direct:', '').replace('google/', '');
+  if (m.includes('3.8-flash') || m.includes('flash')) {
+    return 'gemini-2.5-flash';
+  }
+  if (m.includes('pro')) {
+    return 'gemini-2.5-pro';
+  }
+  return m || 'gemini-2.5-flash';
+}
+
+export function resolveOpenRouterModel(rawModel: string): string {
+  let m = rawModel.startsWith('gemini-direct:') ? 'google/' + rawModel.replace('gemini-direct:', '') : rawModel;
+  if (m === 'google/gemini-3.8-flash') {
+    return 'google/gemini-2.5-flash';
+  }
+  return m;
+}
+
 export async function callAIModel(payload: AIRequestPayload) {
   const {
     model,
@@ -46,18 +65,7 @@ export async function callAIModel(payload: AIRequestPayload) {
       throw new Error('Google Gemini API Key تېپىلمىدى. تەڭشەكتىن ئاچقۇچىڭىزنى كىرگۈزۈڭ.');
     }
 
-    let rawModel = isDirectGeminiFlag ? model.replace('gemini-direct:', '') : model;
-    if (rawModel.startsWith('google/')) rawModel = rawModel.replace('google/', '');
-    
-    // Map to valid Google API model endpoints
-    let actualGeminiModel = rawModel;
-    if (actualGeminiModel.includes('3.8-flash') || actualGeminiModel.includes('flash')) {
-      actualGeminiModel = 'gemini-3.8-flash';
-    } else if (actualGeminiModel.includes('pro')) {
-      actualGeminiModel = 'gemini-2.5-pro';
-    }
-
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${actualGeminiModel}:generateContent?key=${effectiveGeminiKey}`;
+    let actualGeminiModel = resolveGeminiDirectModel(model);
 
     // Map messages to Gemini format
     const contents = messages
@@ -83,20 +91,33 @@ export async function callAIModel(payload: AIRequestPayload) {
       };
     }
 
-    const res = await fetch(geminiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    // Try primary model, fallback to 1.5-flash if needed
+    const candidateModels = [actualGeminiModel, 'gemini-1.5-flash'];
+    let lastError: any = null;
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err?.error?.message || `Gemini API خاتالىقى: ${res.statusText}`);
+    for (const candModel of candidateModels) {
+      try {
+        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${candModel}:generateContent?key=${effectiveGeminiKey}`;
+        const res = await fetch(geminiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          const replyText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          return { text: replyText, model: candModel, provider: 'gemini' };
+        } else {
+          const err = await res.json().catch(() => ({}));
+          lastError = err?.error?.message || `Gemini API status: ${res.statusText}`;
+        }
+      } catch (e: any) {
+        lastError = e?.message;
+      }
     }
 
-    const data = await res.json();
-    const replyText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    return { text: replyText, model: actualGeminiModel, provider: 'gemini' };
+    throw new Error(lastError || 'Gemini API call failed');
   }
 
   // 2. OpenRouter Call
@@ -106,9 +127,7 @@ export async function callAIModel(payload: AIRequestPayload) {
     return null;
   }
 
-  const actualModel = model.startsWith('gemini-direct:')
-    ? 'google/' + model.replace('gemini-direct:', '')
-    : model;
+  const actualModel = resolveOpenRouterModel(model);
 
   const openRouterUrl = 'https://openrouter.ai/api/v1/chat/completions';
   const res = await fetch(openRouterUrl, {

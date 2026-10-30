@@ -1,8 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { callAIModel } from '@/lib/api-helpers';
+import { apiRateLimiter, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = getClientIp(req);
+    const rateCheck = apiRateLimiter.check(40, clientIp);
+    if (!rateCheck.success) {
+      return NextResponse.json(
+        { error: 'سۈرئىتىڭىز بەك تېز بولۇپ كەتتى. سەل ساقلاپ قايتا سىناڭ.' },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
     const {
       text,
@@ -17,6 +27,10 @@ export async function POST(req: NextRequest) {
 
     if (!text || !text.trim()) {
       return NextResponse.json({ error: 'Text is required' }, { status: 400 });
+    }
+
+    if (text.length > 25000) {
+      return NextResponse.json({ error: 'تەرجىمە قىلىنىدىغان تېكىست بەك ئۇزۇن (ئەڭ كۆپ 25,000 ھەرپ)' }, { status: 400 });
     }
 
     const rolePromptMap: Record<string, string> = {

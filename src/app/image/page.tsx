@@ -92,6 +92,24 @@ export default function ImageStudioPage() {
     }
   };
 
+  const handleDownload = async () => {
+    if (!resultImage) return;
+    try {
+      const response = await fetch(resultImage);
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = `art-${Date.now()}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      window.open(resultImage, '_blank');
+    }
+  };
+
   const copyPromptText = () => {
     if (enhancedPrompt || prompt) {
       navigator.clipboard.writeText(enhancedPrompt || prompt);
@@ -224,16 +242,14 @@ export default function ImageStudioPage() {
               </h3>
               {resultImage && (
                 <div className="flex items-center gap-2">
-                  <a
-                    href={resultImage}
-                    target="_blank"
-                    rel="noreferrer"
-                    download="generated-art.png"
+                  <button
+                    type="button"
+                    onClick={handleDownload}
                     className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-pink-50 dark:bg-pink-950/60 text-pink-600 dark:text-pink-300 hover:bg-pink-100 border border-pink-200 dark:border-pink-800 transition"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>{t.downloadImage}</span>
-                  </a>
+                  </button>
                   <button
                     onClick={copyPromptText}
                     className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition"

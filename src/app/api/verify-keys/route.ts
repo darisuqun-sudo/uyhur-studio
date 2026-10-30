@@ -1,7 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { apiRateLimiter, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = getClientIp(req);
+    const rateCheck = apiRateLimiter.check(20, clientIp);
+    if (!rateCheck.success) {
+      return NextResponse.json(
+        { error: 'تەكشۈرۈش سۈرئىتى بەك تېز. سەل ساقلاپ قايتا سىناڭ.' },
+        { status: 429 }
+      );
+    }
+
     const { openRouterApiKey, geminiApiKey } = await req.json();
 
     const results: {

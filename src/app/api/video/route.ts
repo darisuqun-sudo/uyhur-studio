@@ -1,8 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { callAIModel } from '@/lib/api-helpers';
+import { apiRateLimiter, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = getClientIp(req);
+    const rateCheck = apiRateLimiter.check(20, clientIp);
+    if (!rateCheck.success) {
+      return NextResponse.json(
+        { error: 'سۈرئىتىڭىز بەك تېز بولۇپ كەتتى. سەل ساقلاپ قايتا سىناڭ.' },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
     const {
       productName,
@@ -19,6 +29,10 @@ export async function POST(req: NextRequest) {
 
     if (!productName || !productName.trim()) {
       return NextResponse.json({ error: 'Product name is required' }, { status: 400 });
+    }
+
+    if (productName.length > 200 || (productDesc && productDesc.length > 3000)) {
+      return NextResponse.json({ error: 'مەھسۇلات ئۇچۇرى بەك ئۇزۇن' }, { status: 400 });
     }
 
     const systemPrompt = `You are an award-winning commercial video director and cinematographer.

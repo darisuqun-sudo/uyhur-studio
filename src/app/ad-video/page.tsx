@@ -92,7 +92,26 @@ export default function AdVideoPage() {
 
   const copyScript = () => {
     if (!storyboard) return;
-    const textToCopy = typeof storyboard === 'string' ? storyboard : JSON.stringify(storyboard, null, 2);
+    let textToCopy = '';
+    if (typeof storyboard === 'string') {
+      textToCopy = storyboard;
+    } else {
+      textToCopy = `🎬 ${storyboard.title || `${productName} ئىلان فىلىمى`}\n\n` +
+        `💡 ئۇقۇم: ${storyboard.concept || ''}\n` +
+        (storyboard.lightingAndAtmosphere ? `✨ يورۇقلۇق ۋە مۇھىت: ${storyboard.lightingAndAtmosphere}\n\n` : '\n') +
+        `كۆرۈنۈشلەر:\n` +
+        (storyboard.shots || [])
+          .map(
+            (s: any, idx: number) =>
+              `[${idx + 1}-كۆرۈنۈش: ${s.name || ''} (${s.duration || ''})]\n` +
+              `• كامېرا: ${s.cameraMotion || ''}\n` +
+              `• كۆرۈنۈش: ${s.visualDescription || ''}\n` +
+              (s.voiceoverUg ? `• ئاۋاز (ئۇيغۇرچە): «${s.voiceoverUg}»\n` : '') +
+              (s.voiceoverEn ? `• ئاۋاز (English): "${s.voiceoverEn}"\n` : '')
+          )
+          .join('\n') +
+        (storyboard.videoPromptVeo ? `\n\n🎥 سىن Prompt (Veo/Kling): ${storyboard.videoPromptVeo}` : '');
+    }
     navigator.clipboard.writeText(textToCopy);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);

@@ -1,8 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { callAIModel } from '@/lib/api-helpers';
+import { apiRateLimiter, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = getClientIp(req);
+    const rateCheck = apiRateLimiter.check(25, clientIp);
+    if (!rateCheck.success) {
+      return NextResponse.json(
+        { error: 'سۈرئىتىڭىز بەك تېز بولۇپ كەتتى. سەل ساقلاپ قايتا سىناڭ.' },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
     const {
       prompt,
@@ -16,6 +26,10 @@ export async function POST(req: NextRequest) {
 
     if (!prompt || !prompt.trim()) {
       return NextResponse.json({ error: 'Prompt is required' }, { status: 400 });
+    }
+
+    if (prompt.length > 2000) {
+      return NextResponse.json({ error: 'تەسۋىر تېكىستى بەك ئۇزۇن (ئەڭ كۆپ 2000 ھەرپ)' }, { status: 400 });
     }
 
     // Step 1: Translate and enhance prompt to high quality English description

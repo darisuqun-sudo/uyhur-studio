@@ -1,8 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { callAIModel } from '@/lib/api-helpers';
+import { apiRateLimiter, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = getClientIp(req);
+    const rateCheck = apiRateLimiter.check(30, clientIp);
+    if (!rateCheck.success) {
+      return NextResponse.json(
+        { error: 'سۈرئىتىڭىز بەك تېز بولۇپ كەتتى. سەل ساقلاپ قايتا سىناڭ.' },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
     const {
       text,
@@ -16,6 +26,10 @@ export async function POST(req: NextRequest) {
 
     if (!text || !text.trim()) {
       return NextResponse.json({ error: 'Text is required' }, { status: 400 });
+    }
+
+    if (text.length > 5000) {
+      return NextResponse.json({ error: 'ئاۋازغا ئايلاندۇرۇلىدىغان تېكىست بەك ئۇزۇن (ئەڭ كۆپ 5000 ھەرپ)' }, { status: 400 });
     }
 
     // Step 1: Perform phonetic & intonation enhancement if using Gemini/OpenRouter

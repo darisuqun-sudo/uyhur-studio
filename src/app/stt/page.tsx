@@ -37,14 +37,16 @@ export default function STTPage() {
         const recognition = new SpeechRecognition();
         recognition.continuous = true;
         recognition.interimResults = true;
-        recognition.lang = 'ug-CN'; // or multi
+        recognition.lang = 'ug-CN';
 
         recognition.onresult = (event: any) => {
-          let currentTranscript = '';
-          for (let i = event.resultIndex; i < event.results.length; i++) {
-            currentTranscript += event.results[i][0].transcript;
+          let fullText = '';
+          for (let i = 0; i < event.results.length; i++) {
+            fullText += event.results[i][0].transcript;
           }
-          setTranscript((prev) => prev + ' ' + currentTranscript);
+          if (fullText.trim()) {
+            setTranscript(fullText.trim());
+          }
         };
 
         recognition.onerror = (event: any) => {

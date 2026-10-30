@@ -1,8 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { callAIModel } from '@/lib/api-helpers';
+import { apiRateLimiter, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
   try {
+    // 1. Rate limiting check
+    const clientIp = getClientIp(req);
+    const rateCheck = apiRateLimiter.check(40, clientIp);
+    if (!rateCheck.success) {
+      return NextResponse.json(
+        { error: 'سۈرئىتىڭىز بەك تېز بولۇپ كەتتى. سەل ساقلاپ قايتا سىناڭ (Rate limit exceeded).' },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
     const {
       messages,
@@ -14,6 +25,11 @@ export async function POST(req: NextRequest) {
 
     if (!messages || !Array.isArray(messages)) {
       return NextResponse.json({ error: 'Messages array is required' }, { status: 400 });
+    }
+
+    // Input bounds validation
+    if (messages.length > 50) {
+      return NextResponse.json({ error: 'سۆھبەت تارىخى بەك ئۇزۇن (ئەڭ كۆپ 50 ئۇچۇر قوبۇل قىلىنىدۇ)' }, { status: 400 });
     }
 
     // Default Uyghur & Multilingual Persona instruction if not present
