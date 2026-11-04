@@ -4,7 +4,10 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { Language, Theme, HistoryItem, FeatureCategory } from '../types';
 import { ug } from '../locales/ug';
 import { en } from '../locales/en';
+import { ar } from '../locales/ar';
+import { tr } from '../locales/tr';
 import { DEFAULT_SELECTED_MODELS } from '../lib/constants';
+import { logGenerationToSupabase } from '../lib/supabase';
 
 interface SettingsContextType {
   language: Language;
@@ -54,7 +57,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setIsMounted(true);
     try {
       const savedLang = localStorage.getItem('app_language') as Language;
-      if (savedLang && (savedLang === 'ug' || savedLang === 'en')) {
+      if (savedLang && (savedLang === 'ug' || savedLang === 'en' || savedLang === 'ar' || savedLang === 'tr')) {
         setLanguageState(savedLang);
       }
 
@@ -96,15 +99,10 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     if (!isMounted) return;
+    const isRtl = language === 'ug' || language === 'ar';
     document.documentElement.lang = language;
-    document.documentElement.dir = language === 'ug' ? 'rtl' : 'ltr';
-    if (language === 'ug') {
-      document.body.classList.add('font-uyghur');
-      document.body.classList.remove('font-sans');
-    } else {
-      document.body.classList.add('font-sans');
-      document.body.classList.remove('font-uyghur');
-    }
+    document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
+    document.body.classList.add('font-uyghur', 'font-ekran');
   }, [language, isMounted]);
 
   useEffect(() => {
@@ -121,6 +119,11 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       localStorage.setItem('app_language', lang);
     } catch {}
+    if (typeof document !== 'undefined') {
+      const isRtl = lang === 'ug' || lang === 'ar';
+      document.documentElement.lang = lang;
+      document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
+    }
   };
 
   const setTheme = (th: Theme) => {
@@ -209,6 +212,13 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } catch {}
       return updated;
     });
+    logGenerationToSupabase({
+      category: item.type,
+      title: item.title,
+      input: item.input,
+      output: item.output,
+      modelUsed: item.modelUsed,
+    });
   };
 
   const removeHistoryItem = (id: string) => {
@@ -228,7 +238,8 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } catch {}
   };
 
-  const t = language === 'ug' ? ug : en;
+  const locales: Record<Language, typeof ug> = { ug, en, ar, tr };
+  const t = locales[language] || ug;
 
   return (
     <SettingsContext.Provider

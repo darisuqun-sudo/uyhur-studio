@@ -144,6 +144,9 @@ export default function TTSPage() {
       }
 
       const blob = new Blob([buffer], { type: 'audio/wav' });
+      if (audioUrl) {
+        URL.revokeObjectURL(audioUrl);
+      }
       const url = URL.createObjectURL(blob);
       setAudioUrl(url);
     } catch (e) {

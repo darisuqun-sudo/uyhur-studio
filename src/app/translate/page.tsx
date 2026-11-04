@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Languages,
   ArrowLeftRight,
@@ -26,6 +26,16 @@ export default function TranslatePage() {
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const transferred = sessionStorage.getItem('aqil_transfer_text');
+      if (transferred) {
+        setSourceText(transferred);
+        sessionStorage.removeItem('aqil_transfer_text');
+      }
+    } catch {}
+  }, []);
 
   const languages = [
     { code: 'ug', label: t.langUyghur, dir: 'rtl' },

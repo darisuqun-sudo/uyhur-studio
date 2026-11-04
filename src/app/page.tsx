@@ -10,10 +10,7 @@ import {
   Video,
   MessageSquare,
   ArrowRight,
-  ShieldCheck,
   Cpu,
-  Layers,
-  Zap,
   ScanText,
   PenTool,
   Radio,
@@ -23,6 +20,7 @@ import { useSettings } from '../context/SettingsContext';
 
 export default function HomePage() {
   const { t, language } = useSettings();
+  const isRtl = language === 'ug' || language === 'ar';
 
   const features = [
     {
@@ -128,7 +126,7 @@ export default function HomePage() {
               className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold text-sm shadow-lg shadow-blue-500/25 transition transform hover:-translate-y-0.5"
             >
               <span>{t.startExploring}</span>
-              <ArrowRight className={`w-4 h-4 ${language === 'ug' ? 'rotate-180' : ''}`} />
+              <ArrowRight className={`w-4 h-4 ${isRtl ? 'rotate-180' : ''}`} />
             </Link>
 
             <Link
@@ -146,22 +144,6 @@ export default function HomePage() {
               <Cpu className="w-4 h-4 text-blue-500" />
               <span>{t.navSettings}</span>
             </Link>
-          </div>
-        </div>
-
-        {/* Feature Highlights Banner */}
-        <div className="relative mt-12 grid grid-cols-1 sm:grid-cols-3 gap-4 pt-8 border-t border-slate-200/60 dark:border-slate-800/60 text-xs text-slate-500 dark:text-slate-400">
-          <div className="flex items-center justify-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-500" />
-            <span>ئادەم چىرايى چىقماسلىق بىخەتەرلىك تەكشۈرۈشى</span>
-          </div>
-          <div className="flex items-center justify-center gap-2">
-            <Zap className="w-4 h-4 text-amber-500" />
-            <span>Gemini 3.8 Flash ۋە ئەركىن مودېل تاللاش</span>
-          </div>
-          <div className="flex items-center justify-center gap-2">
-            <Layers className="w-4 h-4 text-blue-500" />
-            <span>ئۇيغۇرچە (RTL) ۋە ئىنگىلىزچە تولۇق ئىككى تىل</span>
           </div>
         </div>
       </section>
@@ -210,10 +192,10 @@ export default function HomePage() {
                 </div>
 
                 <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-xs font-semibold text-blue-600 dark:text-blue-400">
-                  <span>باشلاش</span>
+                  <span>{t.startExploring}</span>
                   <ArrowRight
                     className={`w-4 h-4 transform group-hover:translate-x-1 transition ${
-                      language === 'ug' ? 'rotate-180 group-hover:-translate-x-1' : ''
+                      isRtl ? 'rotate-180 group-hover:-translate-x-1' : ''
                     }`}
                   />
                 </div>

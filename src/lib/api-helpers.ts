@@ -135,7 +135,7 @@ export async function callAIModel(payload: AIRequestPayload) {
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${effectiveOpenRouterKey}`,
-      'HTTP-Referer': 'https://aqil-hub.local',
+      'HTTP-Referer': process.env.NEXT_PUBLIC_SITE_URL || 'https://uyhur-studio.vercel.app',
       'X-Title': 'Aqil AI Hub',
     },
     body: JSON.stringify({

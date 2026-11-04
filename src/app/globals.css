@@ -46,10 +46,16 @@ body {
   font-display: swap;
 }
 
-/* Uyghur Arabic typography enhancement */
+/* UKIJ Ekran Global Typography */
+body {
+  font-family: 'UKIJ Ekran', 'UKIJEkran', 'UKIJ Tuz', 'Microsoft Uighur', 'Noto Naskh Arabic', 'Inter', system-ui, -apple-system, sans-serif;
+  letter-spacing: 0px;
+}
+
 [dir="rtl"],
 .font-uyghur,
-body.font-uyghur {
+body.font-uyghur,
+.font-ekran {
   font-family: 'UKIJ Ekran', 'UKIJEkran', 'UKIJ Tuz', 'Microsoft Uighur', 'Noto Naskh Arabic', system-ui, -apple-system, sans-serif;
   letter-spacing: 0px;
 }
@@ -57,7 +63,7 @@ body.font-uyghur {
 [dir="ltr"],
 .font-sans,
 body.font-sans {
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: 'UKIJ Ekran', 'Inter', system-ui, -apple-system, sans-serif;
 }
 
 /* Glassmorphism and ambient glow utilities */

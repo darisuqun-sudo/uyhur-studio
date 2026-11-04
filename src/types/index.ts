@@ -1,4 +1,4 @@
-export type Language = 'ug' | 'en';
+export type Language = 'ug' | 'en' | 'ar' | 'tr';
 
 export type Theme = 'light' | 'dark';
 

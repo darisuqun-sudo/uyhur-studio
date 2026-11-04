@@ -3,6 +3,7 @@ import './globals.css';
 import { SettingsProvider } from '../context/SettingsContext';
 import { AuthProvider } from '../context/AuthContext';
 import { Navbar } from '../components/Navbar';
+import { Sidebar } from '../components/Sidebar';
 import { Footer } from '../components/Footer';
 import { FloatingChatbot } from '../components/FloatingChatbot';
 import { AuthModal } from '../components/AuthModal';
@@ -75,14 +76,19 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ug" dir="rtl" className="dark" suppressHydrationWarning>
-      <body className="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col min-h-screen antialiased selection:bg-blue-500/20 selection:text-blue-500 font-uyghur">
+      <body className="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen antialiased selection:bg-blue-500/20 selection:text-blue-500 font-uyghur font-ekran flex flex-col">
         <SettingsProvider>
           <AuthProvider>
             <Navbar />
-            <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col">
-              {children}
-            </main>
-            <Footer />
+            <div className="flex flex-col md:flex-row flex-1 w-full">
+              <Sidebar />
+              <div className="flex-1 flex flex-col min-w-0">
+                <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col">
+                  {children}
+                </main>
+                <Footer />
+              </div>
+            </div>
             <FloatingChatbot />
             <AuthModal />
           </AuthProvider>

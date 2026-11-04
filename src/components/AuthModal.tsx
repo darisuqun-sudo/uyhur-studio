@@ -70,7 +70,34 @@ export const AuthModal: React.FC = () => {
     }
   };
 
-  const isUg = language === 'ug';
+  const isRtl = language === 'ug' || language === 'ar';
+  const labels = {
+    loginTitle: { ug: 'ھېساباتقا كىرىش', en: 'Account Login', ar: 'تسجيل الدخول', tr: 'Giriş Yap' },
+    registerTitle: { ug: 'يېڭى ئەزا تىزىملىتىش', en: 'Register New Account', ar: 'إنشاء حساب جديد', tr: 'Yeni Hesap Oluştur' },
+    subTitle: {
+      ug: 'ئاقىللار سۇپىسىنىڭ كۆپ ئىقتىدارلىرىدىن بەھرىمەن بولۇڭ',
+      en: 'Join Aqil Platform with your free account',
+      ar: 'انضم إلى منصة العقول واستمتع بكافة الميزات',
+      tr: 'Ücretsiz hesabınızla Akıllar Platformuna katılın',
+    },
+    loginTab: { ug: 'كىرىش', en: 'Login', ar: 'دخول', tr: 'Giriş' },
+    registerTab: { ug: 'تىزىملىتىش', en: 'Sign Up', ar: 'تسجيل', tr: 'Kayıt Ol' },
+    fullName: { ug: 'تولۇق ئىسىم-فامىلىڭىز', en: 'Full Name', ar: 'الاسم الكامل', tr: 'Ad Soyad' },
+    fullNamePlaceholder: { ug: 'مەسىلەن: ئەلىمجان نەزەر', en: 'e.g. Alimjan Nazar', ar: 'مثال: محمد علي', tr: 'Örn: Ahmet Yılmaz' },
+    username: { ug: 'ئەزا نامى (Username)', en: 'Username', ar: 'اسم المستخدم', tr: 'Kullanıcı Adı' },
+    email: { ug: 'ئېلخەت ئادرېسى (Email)', en: 'Email Address', ar: 'البريد الإلكتروني', tr: 'E-posta Adresi' },
+    password: { ug: 'پارول (Password)', en: 'Password', ar: 'كلمة المرور', tr: 'Şifre' },
+    processing: { ug: 'بىر تەرەپ قىلىنىۋاتىدۇ...', en: 'Processing...', ar: 'جارٍ المعالجة...', tr: 'İşleniyor...' },
+    submitLogin: { ug: 'ھېساباتقا كىرىش', en: 'Sign In', ar: 'تسجيل الدخول', tr: 'Giriş Yap' },
+    submitRegister: { ug: 'ھېسابات قۇرۇش', en: 'Create Account', ar: 'إنشاء الحساب', tr: 'Hesap Oluştur' },
+    secureHint: {
+      ug: 'Supabase بىخەتەرلىك ھېسابات سىستېمىسى قوغدالغان',
+      en: 'Protected by Supabase secure auth system',
+      ar: 'محمي بنظام المصادقة الآمن من Supabase',
+      tr: 'Supabase güvenli kimlik doğrulama sistemiyle korunmaktadır',
+    },
+  };
+  const l = (key: keyof typeof labels) => labels[key][language] || labels[key].ug;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200">
@@ -88,18 +115,10 @@ export const AuthModal: React.FC = () => {
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                {authModalTab === 'login'
-                  ? isUg
-                    ? 'ھېساباتقا كىرىش'
-                    : 'Account Login'
-                  : isUg
-                  ? 'يېڭى ئەزا تىزىملىتىش'
-                  : 'Register New Account'}
+                {authModalTab === 'login' ? l('loginTitle') : l('registerTitle')}
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {isUg
-                  ? 'ئاقىللار سۇپىسىنىڭ كۆپ ئىقتىدارلىرىدىن بەھرىمەن بولۇڭ'
-                  : 'Join Aqil Platform with your free account'}
+                {l('subTitle')}
               </p>
             </div>
           </div>
@@ -127,7 +146,7 @@ export const AuthModal: React.FC = () => {
             }`}
           >
             <LogIn className="w-3.5 h-3.5" />
-            <span>{isUg ? 'كىرىش' : 'Login'}</span>
+            <span>{l('loginTab')}</span>
           </button>
           <button
             type="button"
@@ -142,7 +161,7 @@ export const AuthModal: React.FC = () => {
             }`}
           >
             <UserPlus className="w-3.5 h-3.5" />
-            <span>{isUg ? 'تىزىملىتىش' : 'Sign Up'}</span>
+            <span>{l('registerTab')}</span>
           </button>
         </div>
 
@@ -153,7 +172,7 @@ export const AuthModal: React.FC = () => {
             <>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  {isUg ? 'تولۇق ئىسىم-فامىلىڭىز' : 'Full Name'}
+                  {l('fullName')}
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 absolute top-1/2 -translate-y-1/2 end-3 text-slate-400 pointer-events-none" />
@@ -162,7 +181,7 @@ export const AuthModal: React.FC = () => {
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder={isUg ? 'مەسىلەن: ئەلىمجان نەزەر' : 'e.g. Alimjan Nazar'}
+                    placeholder={l('fullNamePlaceholder')}
                     className="w-full px-3.5 py-2.5 pe-9 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
@@ -170,7 +189,7 @@ export const AuthModal: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  {isUg ? 'ئەزا نامى (Username)' : 'Username'}
+                  {l('username')}
                 </label>
                 <input
                   type="text"
@@ -186,7 +205,7 @@ export const AuthModal: React.FC = () => {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              {isUg ? 'ئېلخەت ئادرېسى (Email)' : 'Email Address'}
+              {l('email')}
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 absolute top-1/2 -translate-y-1/2 end-3 text-slate-400 pointer-events-none" />
@@ -203,7 +222,7 @@ export const AuthModal: React.FC = () => {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              {isUg ? 'پارول (Password)' : 'Password'}
+              {l('password')}
             </label>
             <div className="relative">
               <Lock className="w-4 h-4 absolute top-1/2 -translate-y-1/2 end-3 text-slate-400 pointer-events-none" />
@@ -237,19 +256,13 @@ export const AuthModal: React.FC = () => {
             className="w-full py-3.5 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 text-white font-bold text-xs rounded-2xl shadow-lg shadow-blue-500/25 transition flex items-center justify-center gap-2 transform active:scale-98"
           >
             {loading ? (
-              <span>{isUg ? 'بىر تەرەپ قىلىنىۋاتىدۇ...' : 'Processing...'}</span>
+              <span>{l('processing')}</span>
             ) : (
               <>
                 <span>
-                  {authModalTab === 'login'
-                    ? isUg
-                      ? 'ھېساباتقا كىرىش'
-                      : 'Sign In'
-                    : isUg
-                    ? 'ھېسابات قۇرۇش'
-                    : 'Create Account'}
+                  {authModalTab === 'login' ? l('submitLogin') : l('submitRegister')}
                 </span>
-                <ArrowRight className={`w-4 h-4 ${isUg ? 'rotate-180' : ''}`} />
+                <ArrowRight className={`w-4 h-4 ${isRtl ? 'rotate-180' : ''}`} />
               </>
             )}
           </button>
@@ -257,7 +270,7 @@ export const AuthModal: React.FC = () => {
           {/* Quick Demo Hint */}
           <div className="pt-2 text-center text-[11px] text-slate-400 dark:text-slate-500 flex items-center justify-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Supabase بىخەتەرلىك ھېسابات سىستېمىسى قوغدالغان</span>
+            <span>{l('secureHint')}</span>
           </div>
         </form>
       </div>

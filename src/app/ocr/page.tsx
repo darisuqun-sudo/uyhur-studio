@@ -237,6 +237,11 @@ export default function OcrPage() {
                 <div className="flex items-center gap-2">
                   <Link
                     href="/translate"
+                    onClick={() => {
+                      try {
+                        sessionStorage.setItem('aqil_transfer_text', extractedText);
+                      } catch {}
+                    }}
                     className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-300 hover:bg-blue-100 border border-blue-200 dark:border-blue-900 transition font-semibold"
                   >
                     <Languages className="w-3.5 h-3.5" />
@@ -245,6 +250,11 @@ export default function OcrPage() {
 
                   <Link
                     href="/writer"
+                    onClick={() => {
+                      try {
+                        sessionStorage.setItem('aqil_transfer_text', extractedText);
+                      } catch {}
+                    }}
                     className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-300 hover:bg-purple-100 border border-purple-200 dark:border-purple-900 transition font-semibold"
                   >
                     <span>ئەقلىي تەھرىرلەش</span>

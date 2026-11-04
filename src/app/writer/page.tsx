@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   PenTool,
   CheckCircle,
@@ -26,6 +26,16 @@ export default function WriterPage() {
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const transferred = sessionStorage.getItem('aqil_transfer_text');
+      if (transferred) {
+        setInputText(transferred);
+        sessionStorage.removeItem('aqil_transfer_text');
+      }
+    } catch {}
+  }, []);
 
   const modes = [
     { id: 'grammar', label: 'ئىملا ۋە گرامماتىكا تۈزىتىش', icon: CheckCircle },

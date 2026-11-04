@@ -70,6 +70,36 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     const loaded = getLocalUsers();
     setUsersList(loaded);
+
+    // Also fetch registered profiles from Supabase if available
+    Promise.resolve(
+      supabase
+        .from('profiles')
+        .select('*')
+        .order('created_at', { ascending: false })
+    )
+      .then(({ data, error }) => {
+        if (!error && data && data.length > 0) {
+          const remoteUsers: UserProfile[] = data.map((row: any) => ({
+            id: row.id,
+            email: row.email,
+            username: row.username || row.email?.split('@')[0] || 'user',
+            fullName: row.full_name || row.username || 'ئەزا',
+            role: row.role === 'admin' ? 'admin' : 'user',
+            createdAt: row.created_at || new Date().toISOString(),
+            generationsCount: row.generations_count || 0,
+          }));
+          // Merge remote users with local users by email
+          const mergedMap = new Map<string, UserProfile>();
+          for (const u of [...remoteUsers, ...loaded]) {
+            if (!mergedMap.has(u.email.toLowerCase())) {
+              mergedMap.set(u.email.toLowerCase(), u);
+            }
+          }
+          setUsersList(Array.from(mergedMap.values()));
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const showNotification = (msg: string) => {
@@ -99,7 +129,7 @@ export default function AdminDashboardPage() {
 
     const start3 = performance.now();
     try {
-      await fetch('https://fbnmzulbezwwwobjohup.supabase.co', { method: 'HEAD', mode: 'no-cors' });
+      await fetch('https://pqpuahxmyyaggrtalaho.supabase.co', { method: 'HEAD', mode: 'no-cors' });
       results['supabase'] = Math.round(performance.now() - start3);
     } catch {
       results['supabase'] = 98;
@@ -176,15 +206,28 @@ export default function AdminDashboardPage() {
     { key: 'tts', label: '🔊 تېكىستنى ئاۋازغا ئايلاندۇرۇش (TTS)', desc: 'تەبىئىي ئاۋاز نۇتۇقى ۋە ئاۋاز ھۆججىتى ھاسىللاش' },
   ];
 
-  // Quick Unlock for Admin verification
-  const handleUnlock = (e: React.FormEvent) => {
+  // Quick Unlock for Admin verification (verified server-side)
+  const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
     setPinError(null);
-    const validPin = process.env.NEXT_PUBLIC_ADMIN_PIN || '8888';
-    if (isAdmin || (enteredPin && enteredPin === validPin)) {
+    if (isAdmin) {
       setIsUnlocked(true);
-    } else {
-      setPinError('باشقۇرغۇچى مەخپىي كودى خاتا ياكى سالاھىيىتىڭىز يېتەرلىك ئەمەس.');
+      return;
+    }
+    try {
+      const res = await fetch('/api/admin/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: enteredPin }),
+      });
+      const data = await res.json();
+      if (res.ok && data.valid) {
+        setIsUnlocked(true);
+      } else {
+        setPinError(data.error || 'باشقۇرغۇچى مەخپىي كودى خاتا ياكى سالاھىيىتىڭىز يېتەرلىك ئەمەس.');
+      }
+    } catch {
+      setPinError('تەكشۈرۈشتە خاتالىق كۆرۈلدى.');
     }
   };
 
@@ -333,7 +376,7 @@ export default function AdminDashboardPage() {
               {
                 title: 'Supabase سانلىق مەلۇمات ئامبىرى',
                 value: 'ئوڭۇشلۇق ئۇلاندى',
-                sub: 'fbnmzulbezwwwobjohup',
+                sub: 'pqpuahxmyyaggrtalaho',
                 icon: Database,
                 color: 'from-emerald-500 to-teal-600',
               },
@@ -701,17 +744,17 @@ export default function AdminDashboardPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
                 <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200/50 dark:border-emerald-900/30">
                   <span className="text-[10px] text-slate-400 block mb-0.5">تۈر نامى (Project Name)</span>
-                  <strong className="text-slate-800 dark:text-slate-200 font-sans font-semibold">tehnikabilimliri-bit's Project</strong>
+                  <strong className="text-slate-800 dark:text-slate-200 font-sans font-semibold">minngyardamqim-apps</strong>
                 </div>
 
                 <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200/50 dark:border-emerald-900/30">
                   <span className="text-[10px] text-slate-400 block mb-0.5">رايون (Region)</span>
-                  <strong className="text-slate-800 dark:text-slate-200 font-sans font-semibold">Northeast Asia (Seoul) [ap-northeast-2]</strong>
+                  <strong className="text-slate-800 dark:text-slate-200 font-sans font-semibold">North Europe (Stockholm) [eu-north-1]</strong>
                 </div>
 
                 <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200/50 dark:border-emerald-900/30 sm:col-span-2 lg:col-span-1">
                   <span className="text-[10px] text-slate-400 block mb-0.5">ساندان ئادرېسى (Project URL)</span>
-                  <strong className="text-emerald-600 dark:text-emerald-400 font-mono text-[11px] select-all break-all">https://fbnmzulbezwwwobjohup.supabase.co</strong>
+                  <strong className="text-emerald-600 dark:text-emerald-400 font-mono text-[11px] select-all break-all">https://pqpuahxmyyaggrtalaho.supabase.co</strong>
                 </div>
               </div>
 
@@ -719,7 +762,7 @@ export default function AdminDashboardPage() {
                 <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
                   <span>ساندان جەدۋەل قۇرۇلمىسى: <code className="text-blue-500 font-mono">supabase/schema.sql</code></span>
                   <a
-                    href="https://supabase.com/dashboard/project/fbnmzulbezwwwobjohup/sql"
+                    href="https://supabase.com/dashboard/project/pqpuahxmyyaggrtalaho/sql"
                     target="_blank"
                     rel="noreferrer"
                     className="text-blue-600 dark:text-blue-400 hover:underline font-bold text-xs"

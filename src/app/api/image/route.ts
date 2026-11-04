@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { callAIModel } from '@/lib/api-helpers';
+import { callAIModel, resolveOpenRouterModel } from '@/lib/api-helpers';
 import { apiRateLimiter, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
@@ -81,16 +81,17 @@ export async function POST(req: NextRequest) {
 
     if (effectiveOpenRouterKey && !model.startsWith('gemini-direct:')) {
       try {
+        const actualModel = resolveOpenRouterModel(model);
         const orRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${effectiveOpenRouterKey}`,
-            'HTTP-Referer': 'https://aqil-hub.local',
+            'HTTP-Referer': process.env.NEXT_PUBLIC_SITE_URL || 'https://uyhur-studio.vercel.app',
             'X-Title': 'Aqil AI Hub',
           },
           body: JSON.stringify({
-            model,
+            model: actualModel,
             messages: [
               {
                 role: 'user',

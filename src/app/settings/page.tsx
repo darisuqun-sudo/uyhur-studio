@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Sparkles,
   CheckCircle2,
+  Globe,
 } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import { DEFAULT_MODELS } from '../../lib/constants';
@@ -18,6 +19,8 @@ import { DEFAULT_MODELS } from '../../lib/constants';
 export default function SettingsPage() {
   const {
     t,
+    language,
+    setLanguage,
     openRouterApiKey,
     setOpenRouterApiKey,
     geminiApiKey,
@@ -137,6 +140,50 @@ export default function SettingsPage() {
 
       <form onSubmit={handleSave} className="space-y-8">
         
+        {/* Section 0: Language Selection */}
+        <div className="bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Globe className="w-4 h-4 text-blue-500" />
+              <span>تىل تاللاش (Language / Dil / اللغة)</span>
+            </h2>
+            <span className="text-xs text-blue-600 dark:text-blue-400 font-semibold">فونت: UKIJ Ekran</span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[
+              { code: 'ug', label: 'ئۇيغۇرچە', flag: '🌙', desc: 'Uyghurche (RTL)' },
+              { code: 'en', label: 'English', flag: '🇬🇧', desc: 'English (LTR)' },
+              { code: 'ar', label: 'العربية', flag: '🇸🇦', desc: 'Arabic (RTL)' },
+              { code: 'tr', label: 'Türkçe', flag: '🇹🇷', desc: 'Turkish (LTR)' },
+            ].map((item) => (
+              <button
+                key={item.code}
+                type="button"
+                onClick={() => setLanguage(item.code as any)}
+                className={`p-3.5 rounded-2xl border text-start transition flex flex-col justify-between ${
+                  language === item.code
+                    ? 'border-blue-500 bg-blue-50/80 dark:bg-blue-950/60 ring-2 ring-blue-500/20'
+                    : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-slate-50/50 dark:bg-slate-950/50'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xl">{item.flag}</span>
+                  {language === item.code && (
+                    <span className="w-5 h-5 rounded-full bg-blue-500 text-white flex items-center justify-center text-xs font-bold">
+                      ✓
+                    </span>
+                  )}
+                </div>
+                <div className="font-bold text-xs text-slate-900 dark:text-white">
+                  {item.label}
+                </div>
+                <div className="text-[10px] text-slate-400 mt-0.5">{item.desc}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Section 1: API Keys */}
         <div className="bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
           <div className="flex items-center justify-between">

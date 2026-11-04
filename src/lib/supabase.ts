@@ -1,10 +1,10 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 const supabaseUrl =
-  process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://fbnmzulbezwwwobjohup.supabase.co';
+  process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://pqpuahxmyyaggrtalaho.supabase.co';
 const supabaseAnonKey =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZibm16dWxiZXp3d3dvYmpvaHVwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Mzg4MDAwMDAsImV4cCI6MjA1NDM3NjAwMH0.public_anon_key_fallback';
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBxcHVhaHhteXlhZ2dydGFsYWhvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM0MTE2OTMsImV4cCI6MjEwODk4NzY5M30.q4JCTHoylPUPBjubiQZ1cZt2vFio0ZK6wLh9RU7H1MU';
 
 export const supabase: SupabaseClient = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
@@ -135,7 +135,7 @@ export async function registerVisitorUser(params: {
     email,
     username: username || email.split('@')[0],
     fullName: fullName || username,
-    role: email.toLowerCase().includes('admin') ? 'admin' : 'user',
+    role: isAuthorizedAdminEmail(email) ? 'admin' : 'user',
     createdAt: new Date().toISOString(),
     lastActive: new Date().toISOString(),
     generationsCount: 0,
@@ -223,4 +223,34 @@ export function getCurrentUserSession(): UserProfile | null {
   } catch {}
   return null;
 }
+
+export async function logGenerationToSupabase(params: {
+  category: string;
+  title: string;
+  input: any;
+  output: any;
+  modelUsed: string;
+}) {
+  try {
+    const sessionUser = getCurrentUserSession();
+    const isUuid =
+      sessionUser?.id &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionUser.id);
+
+    await supabase.from('generation_history').insert([
+      {
+        user_id: isUuid ? sessionUser!.id : null,
+        category: params.category,
+        title: params.title,
+        input_payload: typeof params.input === 'object' ? params.input : { raw: params.input },
+        output_result:
+          typeof params.output === 'string' ? params.output : JSON.stringify(params.output),
+        model_used: params.modelUsed,
+      },
+    ]);
+  } catch {
+    // Ignore remote logging errors in offline/fallback mode
+  }
+}
+
 

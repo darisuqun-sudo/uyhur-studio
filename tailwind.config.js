@@ -10,7 +10,8 @@ module.exports = {
     extend: {
       fontFamily: {
         uyghur: ['"UKIJ Ekran"', 'UKIJEkran', '"UKIJ Tuz"', '"Microsoft Uighur"', '"Noto Naskh Arabic"', 'sans-serif'],
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        sans: ['"UKIJ Ekran"', 'Inter', 'system-ui', 'sans-serif'],
+        ekran: ['"UKIJ Ekran"', 'UKIJEkran', '"UKIJ Tuz"', '"Microsoft Uighur"', 'sans-serif'],
       },
       colors: {
         brand: {

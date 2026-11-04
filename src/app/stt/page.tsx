@@ -274,6 +274,11 @@ export default function STTPage() {
                 </span>
                 <Link
                   href="/translate"
+                  onClick={() => {
+                    try {
+                      sessionStorage.setItem('aqil_transfer_text', refinedText || transcript);
+                    } catch {}
+                  }}
                   className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-300 hover:bg-blue-100 border border-blue-200 dark:border-blue-900 transition font-semibold"
                 >
                   <Languages className="w-3.5 h-3.5" />

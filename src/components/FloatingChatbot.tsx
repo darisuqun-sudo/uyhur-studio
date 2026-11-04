@@ -41,7 +41,7 @@ export const FloatingChatbot: React.FC = () => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const isUg = language === 'ug';
+  const isRtl = language === 'ug' || language === 'ar';
 
   useEffect(() => {
     if (isOpen) {
@@ -132,8 +132,8 @@ export const FloatingChatbot: React.FC = () => {
   return (
     <div
       className={`fixed z-50 transition-all duration-300 ${
-        isUg ? 'left-6' : 'right-6'
-      } bottom-6 flex flex-col ${isUg ? 'items-start' : 'items-end'}`}
+        isRtl ? 'left-6' : 'right-6'
+      } bottom-6 flex flex-col ${isRtl ? 'items-start' : 'items-end'}`}
     >
       {/* Floating Chat Window Modal */}
       {isOpen && (
