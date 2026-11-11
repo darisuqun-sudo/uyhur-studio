@@ -26,7 +26,6 @@ import {
   LogIn,
   LogOut,
   Check,
-  Zap,
 } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
@@ -150,12 +149,6 @@ export const Navbar: React.FC = () => {
 
             {/* 2. Utility Actions */}
             <div className="flex items-center gap-2.5 flex-shrink-0">
-              {/* Live Engine Pill on Desktop */}
-              <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-800 text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                <Zap className="w-3.5 h-3.5 text-amber-500" />
-                <span className="font-mono">Gemini 3.8 Flash</span>
-              </div>
-
               {/* Language Switcher Dropdown */}
               <div className="relative" ref={langMenuRef}>
                 <button
