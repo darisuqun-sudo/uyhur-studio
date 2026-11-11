@@ -76,6 +76,13 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ug" dir="rtl" className="dark" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var origDefine=window.customElements&&window.customElements.define;if(origDefine){window.customElements.define=function(name,ctor,opts){if(typeof name==='string'&&name.indexOf('vercel')!==-1){return;}return origDefine.call(this,name,ctor,opts);};}var cleanVercelToolbar=function(){var els=document.querySelectorAll('vercel-live-feedback,#vercel-live-feedback,[data-vercel-toolbar],script[src*="vercel.live"],iframe[src*="vercel.live"]');for(var i=0;i<els.length;i++){if(els[i]&&els[i].parentNode){els[i].parentNode.removeChild(els[i]);}}};cleanVercelToolbar();if(typeof MutationObserver!=='undefined'){var obs=new MutationObserver(cleanVercelToolbar);obs.observe(document.documentElement,{childList:true,subtree:true});}}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="bg-slate-50 dark:bg-[#030712] text-slate-900 dark:text-slate-100 min-h-screen antialiased selection:bg-blue-500/20 selection:text-blue-500 font-uyghur font-ekran flex flex-col relative overflow-x-hidden">
         {/* Ambient Studio Aurora Backdrop */}
         <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
