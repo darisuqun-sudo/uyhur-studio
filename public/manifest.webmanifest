@@ -1,0 +1,16 @@
+{
+  "name": "ئاقىللار مۇنبىرى — ئىزدەن سۈنئىي ئىدراك سۇپىسى",
+  "short_name": "ئاقىل سەھنە",
+  "description": "ئۇيغۇرچە ۋە كۆپ تىللىق سۈنئىي ئىدراك سۇپىسى",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

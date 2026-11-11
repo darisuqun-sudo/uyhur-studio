@@ -118,11 +118,12 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
--- 9.1 Profiles Security
+-- 9.1 Profiles Security (Strict Isolation: users can only read their own profile, admins can read all)
 drop policy if exists "Public profiles are viewable by everyone" on public.profiles;
-create policy "Public profiles are viewable by everyone"
+drop policy if exists "Users can view their own profile" on public.profiles;
+create policy "Users can view their own profile"
   on public.profiles for select
-  using (true);
+  using (auth.uid() = id or public.is_admin());
 
 drop policy if exists "Users can insert their own profile" on public.profiles;
 create policy "Users can insert their own profile"

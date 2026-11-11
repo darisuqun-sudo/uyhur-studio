@@ -20,13 +20,32 @@ export interface UserProfile {
   fullName: string;
   avatarUrl?: string;
   role: 'admin' | 'user';
+  passwordHash?: string;
   createdAt: string;
   lastActive?: string;
   generationsCount?: number;
 }
 
-// Trusted administrator emails - prevent privilege escalation via substring matching
-const TRUSTED_ADMIN_EMAILS = ['admin@aqil.ai'];
+// Reserved administrator identifiers — blocked from visitor registration/login modal
+const RESERVED_ADMIN_IDENTIFIERS = [
+  'admin@aqil.ai',
+  'admin',
+  'administrator',
+  'root',
+  'superadmin',
+  'owner',
+  'system',
+];
+
+export function isReservedAdminIdentifier(value?: string): boolean {
+  if (!value) return false;
+  const normalized = value.trim().toLowerCase();
+  const localPart = normalized.split('@')[0];
+  return (
+    RESERVED_ADMIN_IDENTIFIERS.includes(normalized) ||
+    RESERVED_ADMIN_IDENTIFIERS.includes(localPart)
+  );
+}
 
 export function isAuthorizedAdminEmail(email?: string): boolean {
   if (!email) return false;
@@ -34,10 +53,40 @@ export function isAuthorizedAdminEmail(email?: string): boolean {
   const envAdmins = process.env.NEXT_PUBLIC_ADMIN_EMAILS
     ? process.env.NEXT_PUBLIC_ADMIN_EMAILS.split(',').map((e) => e.trim().toLowerCase())
     : [];
-  return TRUSTED_ADMIN_EMAILS.includes(normalized) || envAdmins.includes(normalized);
+  return envAdmins.includes(normalized);
 }
 
-// Fallback in-memory & localStorage mock store for offline or pre-configured scenarios
+function sanitizeText(input: string, maxLength = 80): string {
+  return input
+    .replace(/[<>"'`]/g, '')
+    .trim()
+    .slice(0, maxLength);
+}
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+}
+
+/**
+ * Hashes visitor password with SHA-256 + domain salt so plain-text passwords are never stored locally.
+ */
+async function hashVisitorPassword(email: string, password: string): Promise<string> {
+  const payload = `aqil-visitor-v1:${email.trim().toLowerCase()}:${password}`;
+  if (typeof window !== 'undefined' && window.crypto?.subtle) {
+    const encoded = new TextEncoder().encode(payload);
+    const digest = await window.crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  // Fallback deterministic hash if Web Crypto unavailable
+  let hash = 5381;
+  for (let i = 0; i < payload.length; i++) {
+    hash = (hash * 33) ^ payload.charCodeAt(i);
+  }
+  return `h_${(hash >>> 0).toString(16)}`;
+}
+
 const LOCAL_USERS_KEY = 'aqil_supabase_mock_users';
 const LOCAL_SESSION_KEY = 'aqil_current_user_session';
 
@@ -45,21 +94,17 @@ export function getLocalUsers(): UserProfile[] {
   if (typeof window === 'undefined') return [];
   try {
     const raw = localStorage.getItem(LOCAL_USERS_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        // Filter out legacy unauthenticated admin-001 mock entry
+        return parsed.filter(
+          (u: UserProfile) => u && u.email && u.id !== 'admin-001' && u.email !== 'admin@aqil.ai'
+        );
+      }
+    }
   } catch {}
-
-  const defaultAdmin: UserProfile = {
-    id: 'admin-001',
-    email: 'admin@aqil.ai',
-    username: 'admin',
-    fullName: 'ئاقىللار باشقۇرغۇچىسى',
-    role: 'admin',
-    createdAt: new Date().toISOString(),
-    lastActive: new Date().toISOString(),
-    generationsCount: 142,
-  };
-  saveLocalUsers([defaultAdmin]);
-  return [defaultAdmin];
+  return [];
 }
 
 export function saveLocalUsers(users: UserProfile[]) {
@@ -75,17 +120,41 @@ export async function registerVisitorUser(params: {
   fullName: string;
   username: string;
 }): Promise<{ user: UserProfile | null; error: string | null }> {
-  const { email, password = 'default-password-123', fullName, username } = params;
+  const cleanEmail = sanitizeText(params.email, 120).toLowerCase();
+  const cleanUsername = sanitizeText(params.username || cleanEmail.split('@')[0], 40).toLowerCase();
+  const cleanFullName = sanitizeText(params.fullName || cleanUsername, 80);
+  const rawPassword = (params.password || '').trim();
+
+  if (!isValidEmail(cleanEmail)) {
+    return { user: null, error: 'ئىناۋەتلىك ئېلخەت ئادرېسى كىرگۈزۈڭ.' };
+  }
+
+  if (isReservedAdminIdentifier(cleanEmail) || isReservedAdminIdentifier(cleanUsername)) {
+    return {
+      user: null,
+      error: 'بۇ كۆزنەك پەقەت زىيارەتچى ئەزالارنىڭ تىزىملىتىشى ئۈچۈنلا ئىشلىتىلىدۇ. باشقۇرغۇچى نامىنى ئىشلىتىشكە بولمايدۇ.',
+    };
+  }
+
+  if (cleanUsername.length < 3) {
+    return { user: null, error: 'ئەزا نامى ئاز دېگەندە 3 ھەرپ بولۇشى كېرەك.' };
+  }
+
+  if (rawPassword.length < 6) {
+    return { user: null, error: 'بىخەتەرلىك ئۈچۈن پارول ئاز دېگەندە 6 خانە بولۇشى شەرت.' };
+  }
+
+  const passwordHash = await hashVisitorPassword(cleanEmail, rawPassword);
 
   // 1. Try real Supabase auth
   try {
     const { data: authData, error: authError } = await supabase.auth.signUp({
-      email,
-      password,
+      email: cleanEmail,
+      password: rawPassword,
       options: {
         data: {
-          full_name: fullName,
-          username,
+          full_name: cleanFullName,
+          username: cleanUsername,
         },
       },
     });
@@ -93,23 +162,22 @@ export async function registerVisitorUser(params: {
     if (!authError && authData.user) {
       const newProfile: UserProfile = {
         id: authData.user.id,
-        email,
-        username: username || email.split('@')[0],
-        fullName: fullName || username,
-        role: isAuthorizedAdminEmail(email) ? 'admin' : 'user',
+        email: cleanEmail,
+        username: cleanUsername,
+        fullName: cleanFullName,
+        role: 'user', // Visitor accounts are strictly role 'user'
         createdAt: new Date().toISOString(),
         lastActive: new Date().toISOString(),
         generationsCount: 0,
       };
 
-      // Try inserting into profiles table
       await supabase.from('profiles').upsert([
         {
           id: newProfile.id,
           email: newProfile.email,
           username: newProfile.username,
           full_name: newProfile.fullName,
-          role: newProfile.role,
+          role: 'user',
         },
       ]);
 
@@ -117,13 +185,15 @@ export async function registerVisitorUser(params: {
       return { user: newProfile, error: null };
     }
   } catch (e: any) {
-    console.warn('Supabase remote sign-up warning (falling back to resilient client store):', e?.message);
+    console.warn('Supabase remote sign-up warning (using local visitor store):', e?.message);
   }
 
-  // 2. Resilient local registration fallback
+  // 2. Resilient local visitor registration
   const existingUsers = getLocalUsers();
   const alreadyExists = existingUsers.find(
-    (u) => u.email.toLowerCase() === email.toLowerCase() || u.username.toLowerCase() === username.toLowerCase()
+    (u) =>
+      u.email.toLowerCase() === cleanEmail ||
+      u.username.toLowerCase() === cleanUsername
   );
 
   if (alreadyExists) {
@@ -131,11 +201,12 @@ export async function registerVisitorUser(params: {
   }
 
   const newLocalUser: UserProfile = {
-    id: 'user_' + Math.random().toString(36).substring(2, 9),
-    email,
-    username: username || email.split('@')[0],
-    fullName: fullName || username,
-    role: isAuthorizedAdminEmail(email) ? 'admin' : 'user',
+    id: 'usr_' + Math.random().toString(36).substring(2, 10),
+    email: cleanEmail,
+    username: cleanUsername,
+    fullName: cleanFullName,
+    role: 'user', // Strictly visitor role
+    passwordHash,
     createdAt: new Date().toISOString(),
     lastActive: new Date().toISOString(),
     generationsCount: 0,
@@ -143,31 +214,50 @@ export async function registerVisitorUser(params: {
 
   existingUsers.push(newLocalUser);
   saveLocalUsers(existingUsers);
-  saveCurrentUserSession(newLocalUser);
 
-  return { user: newLocalUser, error: null };
+  const sessionProfile: UserProfile = { ...newLocalUser };
+  delete sessionProfile.passwordHash;
+  saveCurrentUserSession(sessionProfile);
+
+  return { user: sessionProfile, error: null };
 }
 
 export async function loginVisitorUser(params: {
   email: string;
   password?: string;
 }): Promise<{ user: UserProfile | null; error: string | null }> {
-  const { email, password = 'default-password-123' } = params;
+  const cleanEmail = sanitizeText(params.email, 120).toLowerCase();
+  const rawPassword = (params.password || '').trim();
+
+  if (!cleanEmail) {
+    return { user: null, error: 'ئېلخەت ئادرېسىنى كىرگۈزۈڭ.' };
+  }
+
+  if (isReservedAdminIdentifier(cleanEmail)) {
+    return {
+      user: null,
+      error: 'بۇ كۆزنەك پەقەت زىيارەتچى ئەزالار ئۈچۈن مەخسۇسلاشتۇرۇلغان. باشقۇرغۇچى بۇ يەردىن كىرمەيدۇ.',
+    };
+  }
+
+  if (!rawPassword || rawPassword.length < 6) {
+    return { user: null, error: 'پارول خاتا (ئاز دېگەندە 6 خانىلىق پارول كىرگۈزۈڭ).' };
+  }
 
   // 1. Try real Supabase login
   try {
     const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-      email,
-      password,
+      email: cleanEmail,
+      password: rawPassword,
     });
 
     if (!authError && authData.user) {
       const userProfile: UserProfile = {
         id: authData.user.id,
-        email: authData.user.email || email,
-        username: authData.user.user_metadata?.username || email.split('@')[0],
-        fullName: authData.user.user_metadata?.full_name || email.split('@')[0],
-        role: isAuthorizedAdminEmail(email) ? 'admin' : 'user',
+        email: authData.user.email || cleanEmail,
+        username: authData.user.user_metadata?.username || cleanEmail.split('@')[0],
+        fullName: authData.user.user_metadata?.full_name || cleanEmail.split('@')[0],
+        role: 'user', // Strictly visitor role
         createdAt: authData.user.created_at || new Date().toISOString(),
         lastActive: new Date().toISOString(),
         generationsCount: 1,
@@ -179,36 +269,47 @@ export async function loginVisitorUser(params: {
     console.warn('Supabase remote sign-in warning:', e?.message);
   }
 
-  // 2. Resilient local login check
+  // 2. Local visitor store verification with strict password hash check
   const users = getLocalUsers();
   const matched = users.find(
-    (u) => u.email.toLowerCase() === email.toLowerCase() || u.username.toLowerCase() === email.toLowerCase()
+    (u) =>
+      u.email.toLowerCase() === cleanEmail ||
+      u.username.toLowerCase() === cleanEmail
   );
 
-  if (matched) {
-    matched.lastActive = new Date().toISOString();
-    saveLocalUsers(users);
-    saveCurrentUserSession(matched);
-    return { user: matched, error: null };
+  if (!matched) {
+    return {
+      user: null,
+      error: 'بۇ ئېلخەت بىلەن تىزىملاتقان ئەزا تېپىلمىدى. ئالدى بىلەن «تىزىملىتىش» كۆزنىكىدىن ھېسابات قۇرۇڭ.',
+    };
   }
 
-  // Auto create guest user if valid email provided
-  if (email.includes('@')) {
-    return registerVisitorUser({
-      email,
-      fullName: email.split('@')[0],
-      username: email.split('@')[0],
-    });
+  const inputHash = await hashVisitorPassword(matched.email, rawPassword);
+  if (!matched.passwordHash || matched.passwordHash !== inputHash) {
+    return { user: null, error: 'ئېلخەت ياكى پارول خاتا كىرگۈزۈلدى.' };
   }
 
-  return { user: null, error: 'ئەزا نامى ياكى پارول خاتا كىرگۈزۈلدى.' };
+  matched.lastActive = new Date().toISOString();
+  matched.role = 'user';
+  saveLocalUsers(users);
+
+  const sessionProfile: UserProfile = { ...matched, role: 'user' };
+  delete sessionProfile.passwordHash;
+  saveCurrentUserSession(sessionProfile);
+
+  return { user: sessionProfile, error: null };
 }
 
 export function saveCurrentUserSession(user: UserProfile | null) {
   if (typeof window === 'undefined') return;
   try {
     if (user) {
-      localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(user));
+      const sanitized: UserProfile = {
+        ...user,
+        role: 'user', // Visitor session in localStorage can NEVER hold admin role
+      };
+      delete sanitized.passwordHash;
+      localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(sanitized));
     } else {
       localStorage.removeItem(LOCAL_SESSION_KEY);
     }
@@ -219,7 +320,24 @@ export function getCurrentUserSession(): UserProfile | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw = localStorage.getItem(LOCAL_SESSION_KEY);
-    if (raw) return JSON.parse(raw);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as UserProfile;
+    if (!parsed || !parsed.email) return null;
+
+    // Immediately purge any legacy/tampered admin session from visitor storage
+    if (
+      isReservedAdminIdentifier(parsed.email) ||
+      isReservedAdminIdentifier(parsed.username) ||
+      parsed.id === 'admin-001'
+    ) {
+      localStorage.removeItem(LOCAL_SESSION_KEY);
+      return null;
+    }
+
+    // Enforce visitor role
+    parsed.role = 'user';
+    delete parsed.passwordHash;
+    return parsed;
   } catch {}
   return null;
 }
@@ -252,5 +370,3 @@ export async function logGenerationToSupabase(params: {
     // Ignore remote logging errors in offline/fallback mode
   }
 }
-
-

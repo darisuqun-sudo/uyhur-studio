@@ -17,6 +17,7 @@ import {
   Zap,
 } from 'lucide-react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useSettings } from '../context/SettingsContext';
 
 interface MiniChatMessage {
@@ -26,6 +27,7 @@ interface MiniChatMessage {
 }
 
 export const FloatingChatbot: React.FC = () => {
+  const pathname = usePathname();
   const { language, selectedModels, openRouterApiKey, geminiApiKey, addHistory } = useSettings();
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
@@ -128,6 +130,8 @@ export const FloatingChatbot: React.FC = () => {
     const utterance = new SpeechSynthesisUtterance(text);
     window.speechSynthesis.speak(utterance);
   };
+
+  if (pathname === '/chat') return null;
 
   return (
     <div

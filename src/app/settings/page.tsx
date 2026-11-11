@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import {
   Settings,
   Key,
@@ -12,8 +13,11 @@ import {
   Sparkles,
   CheckCircle2,
   Globe,
+  Lock,
+  ArrowRight,
 } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
+import { useAuth } from '../../context/AuthContext';
 import { DEFAULT_MODELS } from '../../lib/constants';
 
 export default function SettingsPage() {
@@ -31,6 +35,7 @@ export default function SettingsPage() {
     customModels,
     setCustomModelForCategory,
   } = useSettings();
+  const { isAdmin } = useAuth();
 
   const [localOpenRouterKey, setLocalOpenRouterKey] = useState(openRouterApiKey);
   const [localGeminiKey, setLocalGeminiKey] = useState(geminiApiKey);
@@ -113,6 +118,29 @@ export default function SettingsPage() {
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3500);
   };
+
+  if (!isAdmin) {
+    return (
+      <div className="max-w-md mx-auto my-20 p-8 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl text-center space-y-5">
+        <div className="w-14 h-14 rounded-2xl bg-rose-500/10 text-rose-500 flex items-center justify-center mx-auto border border-rose-500/20">
+          <Lock className="w-7 h-7" />
+        </div>
+        <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+          بۇ بەت پەقەت باشقۇرغۇچىغىلا ئوچۇق
+        </h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+          سىستېما تەڭشەكلىرى ۋە API ئاچقۇچلىرىنى باشقۇرۇش پەقەت سىستېما باشقۇرغۇچىسى تەرىپىدىن ئېلىپ بېرىلىدۇ.
+        </p>
+        <Link
+          href="/"
+          className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-xs font-bold shadow-lg shadow-blue-500/20 transition"
+        >
+          <span>باش بەتكە قايتىش</span>
+          <ArrowRight className="w-3.5 h-3.5 rotate-180" />
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 py-4">
@@ -332,6 +360,7 @@ export default function SettingsPage() {
             {categories.map((cat) => {
               const currentModel = selectedModels[cat.key];
               const presets = DEFAULT_MODELS[cat.key] || [];
+              const isCustomSelected = !presets.some((m) => m.id === currentModel);
 
               return (
                 <div
@@ -361,7 +390,10 @@ export default function SettingsPage() {
                       </label>
                       <select
                         value={currentModel}
-                        onChange={(e) => setModelForCategory(cat.key, e.target.value)}
+                        onChange={(e) => {
+                          setModelForCategory(cat.key, e.target.value);
+                          setCustomModelForCategory(cat.key, '');
+                        }}
                         className="w-full p-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
                       >
                         {presets.map((m) => (
@@ -369,6 +401,9 @@ export default function SettingsPage() {
                             {m.name} ({m.provider})
                           </option>
                         ))}
+                        {isCustomSelected && (
+                          <option value={currentModel}>ئىختىيارىي: {currentModel}</option>
+                        )}
                       </select>
                     </div>
 

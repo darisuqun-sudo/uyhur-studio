@@ -104,6 +104,14 @@ body.font-sans {
   background: rgba(148, 163, 184, 0.45);
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* Ambient Soft Glowing Light Animations */
 @keyframes ambient-glow {
   0%, 100% {

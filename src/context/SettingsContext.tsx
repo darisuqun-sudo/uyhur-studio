@@ -56,6 +56,16 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     setIsMounted(true);
     try {
+      if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then((registrations) => {
+          for (const reg of registrations) {
+            if (reg.active?.scriptURL?.includes('dev-sw.js')) {
+              reg.unregister();
+            }
+          }
+        }).catch(() => {});
+      }
+
       const savedLang = localStorage.getItem('app_language') as Language;
       if (savedLang && (savedLang === 'ug' || savedLang === 'en' || savedLang === 'ar' || savedLang === 'tr')) {
         setLanguageState(savedLang);

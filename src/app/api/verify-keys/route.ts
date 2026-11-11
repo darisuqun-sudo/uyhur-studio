@@ -1,10 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { apiRateLimiter, getClientIp } from '@/lib/rate-limit';
+import { isRequestAdminAuthenticated } from '@/lib/admin-auth';
 
 export async function POST(req: NextRequest) {
   try {
+    if (!isRequestAdminAuthenticated(req)) {
+      return NextResponse.json(
+        { error: 'رۇخسەتسىز مەشغۇلات: پەقەت سىستېما باشقۇرغۇچىسىلا API ئاچقۇچلىرىنى تەكشۈرەلەيدۇ.' },
+        { status: 403 }
+      );
+    }
+
     const clientIp = getClientIp(req);
-    const rateCheck = apiRateLimiter.check(20, clientIp);
+    const rateCheck = apiRateLimiter.check(15, `verify_keys_${clientIp}`);
     if (!rateCheck.success) {
       return NextResponse.json(
         { error: 'تەكشۈرۈش سۈرئىتى بەك تېز. سەل ساقلاپ قايتا سىناڭ.' },

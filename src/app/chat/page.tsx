@@ -30,17 +30,33 @@ export default function ChatPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // Initial welcome message
-    setMessages([
-      {
-        id: 'welcome',
-        role: 'assistant',
-        content: t.welcomeChatMessage,
-        timestamp: Date.now(),
-        model: selectedModels.chat,
-      },
-    ]);
+    setMessages((prev) => {
+      if (prev.length === 0) {
+        return [
+          {
+            id: 'welcome',
+            role: 'assistant',
+            content: t.welcomeChatMessage,
+            timestamp: Date.now(),
+            model: selectedModels.chat,
+          },
+        ];
+      }
+      return prev.map((m) =>
+        m.id === 'welcome'
+          ? { ...m, content: t.welcomeChatMessage, model: selectedModels.chat }
+          : m
+      );
+    });
   }, [t.welcomeChatMessage, selectedModels.chat]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });

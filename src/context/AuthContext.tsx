@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import {
   UserProfile,
   getCurrentUserSession,
@@ -8,12 +8,13 @@ import {
   registerVisitorUser,
   saveCurrentUserSession,
   supabase,
-  isAuthorizedAdminEmail,
+  isReservedAdminIdentifier,
 } from '../lib/supabase';
 
 interface AuthContextType {
   user: UserProfile | null;
   isAdmin: boolean;
+  isCheckingAdmin: boolean;
   isLoading: boolean;
   isAuthModalOpen: boolean;
   authModalTab: 'login' | 'register';
@@ -28,35 +29,70 @@ interface AuthContextType {
     username: string;
   }) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
+  verifyAdminPin: (pin: string) => Promise<{ success: boolean; error?: string }>;
+  lockAdminSession: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [isCheckingAdmin, setIsCheckingAdmin] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<'login' | 'register'>('login');
 
+  const checkServerAdminSession = useCallback(async () => {
+    try {
+      // Remove any legacy insecure client-side sessionStorage key
+      sessionStorage.removeItem('aqil_admin_unlocked_session');
+    } catch {}
+
+    try {
+      const res = await fetch('/api/admin/verify', {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setIsAdmin(Boolean(data?.authenticated));
+      } else {
+        setIsAdmin(false);
+      }
+    } catch {
+      setIsAdmin(false);
+    } finally {
+      setIsCheckingAdmin(false);
+    }
+  }, []);
+
   useEffect(() => {
-    // 1. Load session from client storage
+    // 1. Check server-verified HttpOnly admin session cookie
+    checkServerAdminSession();
+
+    // 2. Load sanitized visitor session from client storage
     const localSession = getCurrentUserSession();
     if (localSession) {
       setUser(localSession);
     }
 
-    // 2. Listen to Supabase auth state changes
+    // 3. Listen to Supabase visitor auth state changes
     try {
       const {
         data: { subscription },
       } = supabase.auth.onAuthStateChange((_event: any, session: any) => {
-        if (session?.user) {
+        if (session?.user?.email && !isReservedAdminIdentifier(session.user.email)) {
           const profile: UserProfile = {
             id: session.user.id,
-            email: session.user.email || '',
-            username: session.user.user_metadata?.username || session.user.email?.split('@')[0] || 'user',
+            email: session.user.email,
+            username:
+              session.user.user_metadata?.username ||
+              session.user.email.split('@')[0] ||
+              'user',
             fullName: session.user.user_metadata?.full_name || 'ئەزا',
-            role: isAuthorizedAdminEmail(session.user.email) ? 'admin' : 'user',
+            role: 'user', // Strictly visitor role
             createdAt: session.user.created_at || new Date().toISOString(),
           };
           setUser(profile);
@@ -70,7 +106,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {} finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [checkServerAdminSession]);
 
   const openAuthModal = (tab: 'login' | 'register' = 'login') => {
     setAuthModalTab(tab);
@@ -110,6 +146,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true };
   };
 
+  const verifyAdminPin = async (pin: string): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const res = await fetch('/api/admin/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ pin }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.valid && data?.authenticated) {
+        setIsAdmin(true);
+        return { success: true };
+      }
+      setIsAdmin(false);
+      return {
+        success: false,
+        error:
+          data?.error ||
+          'باشقۇرغۇچى مەخپىي شىفىرى خاتا! باشقۇرغۇچىدىن باشقا زىيارەتچىلەرنىڭ كىرىشى چەكلىنىدۇ.',
+      };
+    } catch {
+      return { success: false, error: 'تەكشۈرۈشتە مۇلازىمېتىر خاتالىقى كۆرۈلدى.' };
+    }
+  };
+
+  const lockAdminSession = async () => {
+    try {
+      await fetch('/api/admin/verify', {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      });
+    } catch {}
+    try {
+      sessionStorage.removeItem('aqil_admin_unlocked_session');
+    } catch {}
+    setIsAdmin(false);
+  };
+
   const logout = async () => {
     try {
       await supabase.auth.signOut();
@@ -118,13 +192,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     saveCurrentUserSession(null);
   };
 
-  const isAdmin = user?.role === 'admin' || user?.email === 'admin@aqil.ai';
-
   return (
     <AuthContext.Provider
       value={{
         user,
         isAdmin,
+        isCheckingAdmin,
         isLoading,
         isAuthModalOpen,
         authModalTab,
@@ -134,6 +207,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         register,
         logout,
+        verifyAdminPin,
+        lockAdminSession,
       }}
     >
       {children}
@@ -148,4 +223,3 @@ export const useAuth = () => {
   }
   return context;
 };
-

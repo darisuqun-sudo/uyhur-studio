@@ -27,6 +27,45 @@ export default function ImageStudioPage() {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const createFallbackSvgDataUrl = (textPrompt: string, ratioStr: string, styleName: string) => {
+    const ratioMap: Record<string, { w: number; h: number }> = {
+      '1:1': { w: 1024, h: 1024 },
+      '16:9': { w: 1280, h: 720 },
+      '9:16': { w: 720, h: 1280 },
+      '4:3': { w: 1024, h: 768 },
+      '3:4': { w: 768, h: 1024 },
+      '3:2': { w: 1200, h: 800 },
+    };
+    const { w, h } = ratioMap[ratioStr] || { w: 1024, h: 1024 };
+    const safeTitle = (textPrompt || 'Aqil AI Artwork')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .slice(0, 65);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+      <defs>
+        <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#0f172a"/>
+          <stop offset="50%" stop-color="#1e1b4b"/>
+          <stop offset="100%" stop-color="#3b0764"/>
+        </linearGradient>
+        <radialGradient id="glow" cx="50%" cy="42%" r="45%">
+          <stop offset="0%" stop-color="#ec4899" stop-opacity="0.45"/>
+          <stop offset="50%" stop-color="#6366f1" stop-opacity="0.2"/>
+          <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#bg)"/>
+      <circle cx="${w / 2}" cy="${h * 0.42}" r="${Math.min(w, h) * 0.38}" fill="url(#glow)"/>
+      <circle cx="${w / 2}" cy="${h * 0.42}" r="${Math.min(w, h) * 0.16}" fill="none" stroke="#f472b6" stroke-width="2" stroke-opacity="0.5"/>
+      <circle cx="${w / 2}" cy="${h * 0.42}" r="${Math.min(w, h) * 0.24}" fill="none" stroke="#818cf8" stroke-width="1.5" stroke-opacity="0.35" stroke-dasharray="8 8"/>
+      <text x="50%" y="${h * 0.42}" text-anchor="middle" fill="#f8fafc" font-family="sans-serif" font-size="28" font-weight="bold">✨ Aqil AI Studio (${styleName.toUpperCase()})</text>
+      <text x="50%" y="${h * 0.52}" text-anchor="middle" fill="#cbd5e1" font-family="sans-serif" font-size="20">${safeTitle}</text>
+      <text x="50%" y="${h * 0.88}" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="15">${w} × ${h} (${ratioStr}) · Gemini 3.8 Flash</text>
+    </svg>`;
+    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  };
+
   const aspectRatios = [
     { id: '1:1', label: '1:1 (كۋادرات)', desc: 'Instagram / تېز كۆرۈنۈش' },
     { id: '16:9', label: '16:9 (يانچە كىنو)', desc: 'YouTube / ئېكران' },
@@ -278,6 +317,12 @@ export default function ImageStudioPage() {
                   <img
                     src={resultImage}
                     alt={prompt}
+                    onError={() => {
+                      const fallbackUrl = createFallbackSvgDataUrl(prompt, aspectRatio, style);
+                      if (resultImage !== fallbackUrl) {
+                        setResultImage(fallbackUrl);
+                      }
+                    }}
                     className="rounded-xl shadow-lg object-contain max-h-[480px] w-auto border border-slate-200 dark:border-slate-800"
                   />
                 </div>

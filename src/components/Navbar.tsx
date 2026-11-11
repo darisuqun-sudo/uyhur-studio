@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Sparkles,
   ChevronDown,
@@ -12,7 +12,6 @@ import {
   Video,
   MessageSquare,
   History,
-  Settings,
   ScanText,
   PenTool,
   Megaphone,
@@ -27,6 +26,7 @@ import {
   LogIn,
   LogOut,
   Check,
+  Zap,
 } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
@@ -34,8 +34,9 @@ import { Language } from '../types';
 
 export const Navbar: React.FC = () => {
   const pathname = usePathname();
+  const router = useRouter();
   const { language, setLanguage, theme, setTheme, t } = useSettings();
-  const { user, openAuthModal, logout } = useAuth();
+  const { user, isAdmin, openAuthModal, logout } = useAuth();
 
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
@@ -79,7 +80,7 @@ export const Navbar: React.FC = () => {
     { href: '/chat', label: t.navChat, icon: MessageSquare, color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
   ];
 
-  // Close menus on outside click
+  // Close menus on outside click & Admin shortcut Ctrl+Shift+A
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node;
@@ -90,9 +91,19 @@ export const Navbar: React.FC = () => {
         setUserDropdownOpen(false);
       }
     };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.shiftKey && (event.key === 'A' || event.key === 'a')) {
+        event.preventDefault();
+        router.push('/admin');
+      }
+    };
     document.addEventListener('click', handleClickOutside);
-    return () => document.removeEventListener('click', handleClickOutside);
-  }, []);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('click', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [router]);
 
   // Close menus on route change
   useEffect(() => {
@@ -107,41 +118,45 @@ export const Navbar: React.FC = () => {
 
   return (
     <>
-      {/* ======================================================== */}
-      {/* Top Header Bar across full width                         */}
-      {/* ======================================================== */}
-      <nav className="sticky top-0 z-50 w-full glass-nav bg-white/85 dark:bg-slate-950/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/80 transition-colors">
+      <nav className="sticky top-0 z-50 w-full glass-nav bg-white/80 dark:bg-slate-950/80 backdrop-blur-2xl border-b border-slate-200/70 dark:border-white/[0.07] transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
-            
-            {/* 1. Brand Logo & Name (On Right in RTL, on Left in LTR) */}
-            <Link href="/" className="flex items-center gap-3 group flex-shrink-0">
-              <div className="relative w-10 h-10 rounded-2xl overflow-hidden shadow-lg shadow-blue-500/20 group-hover:scale-105 group-hover:shadow-blue-500/30 transition-all transform ring-1 ring-slate-200/50 dark:ring-slate-700/60 bg-slate-900 flex-shrink-0">
-                <img
-                  src="/logo.png"
-                  alt="ئاقىللار مۇنبىرى"
-                  className="w-full h-full object-cover"
-                />
+            {/* 1. Brand Logo & Name */}
+            <Link href="/" className="flex items-center gap-3.5 group flex-shrink-0">
+              <div className="relative">
+                <div className="absolute -inset-1 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-500 to-cyan-400 opacity-35 group-hover:opacity-75 blur-sm transition duration-300" />
+                <div className="relative w-10 h-10 rounded-2xl overflow-hidden shadow-lg ring-1 ring-white/20 dark:ring-slate-700/80 bg-slate-900 flex-shrink-0">
+                  <img
+                    src="/logo.png"
+                    alt="ئاقىللار مۇنبىرى"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                </div>
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-base text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition tracking-tight">
+                <div className="flex items-center gap-2">
+                  <span className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition tracking-tight">
                     {t.brandTitle}
                   </span>
-                  <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                    AI
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gradient-to-r from-blue-600/15 to-indigo-600/15 text-blue-600 dark:text-blue-400 border border-blue-500/25">
+                    AI STUDIO
                   </span>
                 </div>
-                <span className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 leading-none mt-0.5 truncate">
+                <span className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 leading-none mt-1 truncate">
                   {t.brandSubtitle}
                 </span>
               </div>
             </Link>
 
-            {/* 2. Utility Actions in their ORIGINAL PLACE (Top-left in RTL, Top-right in LTR) */}
-            <div className="flex items-center gap-2 flex-shrink-0">
-              
-              {/* Language Switcher Dropdown (Original Place) */}
+            {/* 2. Utility Actions */}
+            <div className="flex items-center gap-2.5 flex-shrink-0">
+              {/* Live Engine Pill on Desktop */}
+              <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-800 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                <Zap className="w-3.5 h-3.5 text-amber-500" />
+                <span className="font-mono">Gemini 3.8 Flash</span>
+              </div>
+
+              {/* Language Switcher Dropdown */}
               <div className="relative" ref={langMenuRef}>
                 <button
                   type="button"
@@ -150,12 +165,12 @@ export const Navbar: React.FC = () => {
                     setLangDropdownOpen(!langDropdownOpen);
                   }}
                   title="تىل تاللاش / Language / Dil / اللغة"
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 transition shadow-sm bg-white dark:bg-slate-900"
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200/80 dark:border-slate-800 hover:border-blue-500/40 hover:bg-slate-100/80 dark:hover:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 transition shadow-sm bg-white/90 dark:bg-slate-900/90"
                 >
                   <Globe className="w-3.5 h-3.5 text-blue-500" />
-                  <span className="flex items-center gap-1">
+                  <span className="flex items-center gap-1.5">
                     <span>{currentLang.flag}</span>
-                    <span className="font-medium hidden sm:inline-block">{currentLang.nativeName}</span>
+                    <span className="font-semibold hidden sm:inline-block">{currentLang.nativeName}</span>
                   </span>
                   <ChevronDown
                     className={`w-3 h-3 text-slate-400 transition-transform duration-200 ${
@@ -169,7 +184,7 @@ export const Navbar: React.FC = () => {
                     onClick={(e) => e.stopPropagation()}
                     className={`absolute top-full mt-2 ${
                       isRtl ? 'left-0' : 'right-0'
-                    } w-48 p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl z-50 space-y-1 animate-in fade-in zoom-in-95 duration-150`}
+                    } w-48 p-1.5 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-800 shadow-2xl z-50 space-y-1 animate-in fade-in zoom-in-95 duration-150`}
                   >
                     <div className="px-2.5 py-1 text-[10px] font-bold text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-800">
                       {navLabels.selectLanguage[language]}
@@ -200,11 +215,11 @@ export const Navbar: React.FC = () => {
                 )}
               </div>
 
-              {/* Theme Toggle (Original Place) */}
+              {/* Theme Toggle */}
               <button
                 type="button"
                 onClick={toggleTheme}
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-900 text-slate-700 dark:text-slate-200 transition shadow-sm bg-white dark:bg-slate-900"
+                className="p-2 rounded-xl border border-slate-200/80 dark:border-slate-800 hover:border-blue-500/40 hover:bg-slate-100/80 dark:hover:bg-slate-900 text-slate-700 dark:text-slate-200 transition shadow-sm bg-white/90 dark:bg-slate-900/90"
                 title={navLabels.theme[language]}
               >
                 {theme === 'dark' ? (
@@ -214,26 +229,13 @@ export const Navbar: React.FC = () => {
                 )}
               </button>
 
-              {/* Settings Link (Original Place) */}
-              <Link
-                href="/settings"
-                className={`p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-900 text-slate-700 dark:text-slate-200 transition shadow-sm bg-white dark:bg-slate-900 ${
-                  pathname === '/settings'
-                    ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 ring-1 ring-blue-500/40'
-                    : ''
-                }`}
-                title={t.navSettings}
-              >
-                <Settings className="w-4 h-4" />
-              </Link>
-
-              {/* User Account / Login Button (Original Place) */}
+              {/* User Account / Login Button */}
               {user ? (
                 <div className="relative" ref={userMenuRef}>
                   <button
                     type="button"
                     onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                    className="flex items-center gap-2 p-1 ps-2.5 pe-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-200 transition shadow-sm bg-white dark:bg-slate-900"
+                    className="flex items-center gap-2 p-1 ps-2.5 pe-2 rounded-xl border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-200 transition shadow-sm bg-white/90 dark:bg-slate-900/90"
                   >
                     <span className="hidden sm:inline-block max-w-[100px] truncate font-sans">
                       {user.fullName || user.username}
@@ -244,7 +246,7 @@ export const Navbar: React.FC = () => {
                   </button>
 
                   {userDropdownOpen && (
-                    <div className="absolute top-full mt-2 end-0 w-48 p-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl z-50 space-y-1 text-xs animate-in fade-in zoom-in-95 duration-150">
+                    <div className="absolute top-full mt-2 end-0 w-48 p-2 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-800 shadow-xl z-50 space-y-1 text-xs animate-in fade-in zoom-in-95 duration-150">
                       <div className="p-2 border-b border-slate-100 dark:border-slate-800">
                         <span className="font-bold text-slate-900 dark:text-white block truncate">
                           {user.fullName}
@@ -254,14 +256,16 @@ export const Navbar: React.FC = () => {
                         </span>
                       </div>
 
-                      <Link
-                        href="/admin"
-                        onClick={() => setUserDropdownOpen(false)}
-                        className="flex items-center gap-2 p-2 rounded-xl text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold"
-                      >
-                        <LayoutDashboard className="w-3.5 h-3.5 text-purple-500" />
-                        <span>{navLabels.adminDashboard[language]}</span>
-                      </Link>
+                      {isAdmin && (
+                        <Link
+                          href="/admin"
+                          onClick={() => setUserDropdownOpen(false)}
+                          className="flex items-center gap-2 p-2 rounded-xl text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold"
+                        >
+                          <LayoutDashboard className="w-3.5 h-3.5 text-purple-500" />
+                          <span>{navLabels.adminDashboard[language]}</span>
+                        </Link>
+                      )}
 
                       <button
                         type="button"
@@ -281,7 +285,7 @@ export const Navbar: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => openAuthModal('login')}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold shadow-md shadow-blue-500/25 transition"
                 >
                   <LogIn className="w-3.5 h-3.5" />
                   <span>{navLabels.login[language]}</span>
@@ -302,19 +306,15 @@ export const Navbar: React.FC = () => {
         </div>
       </nav>
 
-      {/* ======================================================== */}
-      {/* Mobile Drawer Menu (Slides out on small screens)        */}
-      {/* ======================================================== */}
+      {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
         <div className="md:hidden fixed inset-0 z-50 flex">
-          {/* Backdrop overlay */}
           <div
             onClick={() => setMobileMenuOpen(false)}
             className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
           />
 
-          {/* Drawer container (opens from right in RTL, from left in LTR) */}
-          <div className="relative ms-auto w-72 max-w-[85vw] h-full bg-white dark:bg-slate-950 p-5 shadow-2xl flex flex-col overflow-y-auto border-s border-slate-200 dark:border-slate-800 animate-in slide-in-from-end duration-200">
+          <div className="relative ms-auto w-72 max-w-[85vw] h-full bg-white dark:bg-slate-950 p-5 shadow-2xl flex flex-col overflow-y-auto no-scrollbar border-s border-slate-200 dark:border-slate-800 animate-in slide-in-from-end duration-200">
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800 mb-4">
               <div className="flex items-center gap-2">
                 <img src="/logo.png" alt="Logo" className="w-8 h-8 rounded-lg" />
@@ -331,7 +331,6 @@ export const Navbar: React.FC = () => {
               </button>
             </div>
 
-            {/* Mobile Navigation Links */}
             <div className="space-y-1.5 flex-1">
               <Link
                 href="/"
@@ -365,7 +364,7 @@ export const Navbar: React.FC = () => {
                 </button>
 
                 {toolsExpanded && (
-                  <div className="space-y-1 ps-4 pe-1 py-1 border-s-2 border-slate-200 dark:border-slate-800 ms-4">
+                  <div className="space-y-1 ps-3 pe-1 py-1">
                     {toolItems.map((item) => {
                       const Icon = item.icon;
                       const isActive = pathname === item.href;
@@ -380,7 +379,11 @@ export const Navbar: React.FC = () => {
                               : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900'
                           }`}
                         >
-                          <div className={`w-6 h-6 rounded-lg flex items-center justify-center ${isActive ? 'bg-white/20 text-white' : `${item.bg} ${item.color}`}`}>
+                          <div
+                            className={`w-6 h-6 rounded-lg flex items-center justify-center ${
+                              isActive ? 'bg-white/20 text-white' : `${item.bg} ${item.color}`
+                            }`}
+                          >
                             <Icon className="w-3.5 h-3.5" />
                           </div>
                           <span>{item.label}</span>
@@ -390,32 +393,6 @@ export const Navbar: React.FC = () => {
                   </div>
                 )}
               </div>
-
-              <Link
-                href="/translate"
-                onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-semibold transition ${
-                  pathname === '/translate'
-                    ? 'bg-blue-600 text-white font-bold shadow-md shadow-blue-500/20'
-                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900'
-                }`}
-              >
-                <Languages className="w-4 h-4 text-blue-500" />
-                <span>{t.navTranslate}</span>
-              </Link>
-
-              <Link
-                href="/chat"
-                onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-semibold transition ${
-                  pathname === '/chat'
-                    ? 'bg-blue-600 text-white font-bold shadow-md shadow-blue-500/20'
-                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900'
-                }`}
-              >
-                <MessageSquare className="w-4 h-4 text-emerald-500" />
-                <span>{t.navChat}</span>
-              </Link>
 
               <Link
                 href="/history"
@@ -430,14 +407,16 @@ export const Navbar: React.FC = () => {
                 <span>{t.navHistory}</span>
               </Link>
 
-              <Link
-                href="/admin"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 transition"
-              >
-                <LayoutDashboard className="w-4 h-4 text-purple-500" />
-                <span>{navLabels.admin[language]}</span>
-              </Link>
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 transition"
+                >
+                  <LayoutDashboard className="w-4 h-4 text-purple-500" />
+                  <span>{navLabels.admin[language]}</span>
+                </Link>
+              )}
             </div>
           </div>
         </div>

@@ -35,6 +35,11 @@ export default function TranslatePage() {
         sessionStorage.removeItem('aqil_transfer_text');
       }
     } catch {}
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
   }, []);
 
   const languages = [

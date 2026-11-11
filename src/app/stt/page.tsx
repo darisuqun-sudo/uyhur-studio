@@ -21,6 +21,7 @@ export default function STTPage() {
   const { t, selectedModels, openRouterApiKey, geminiApiKey, addHistory } = useSettings();
 
   const [isRecording, setIsRecording] = useState(false);
+  const [speechLang, setSpeechLang] = useState('ug-CN');
   const [transcript, setTranscript] = useState('');
   const [refinedText, setRefinedText] = useState('');
   const [loading, setLoading] = useState(false);
@@ -37,7 +38,7 @@ export default function STTPage() {
         const recognition = new SpeechRecognition();
         recognition.continuous = true;
         recognition.interimResults = true;
-        recognition.lang = 'ug-CN';
+        recognition.lang = speechLang;
 
         recognition.onresult = (event: any) => {
           let fullText = '';
@@ -51,6 +52,7 @@ export default function STTPage() {
 
         recognition.onerror = (event: any) => {
           console.warn('Speech recognition error:', event.error);
+          setIsRecording(false);
         };
 
         recognition.onend = () => {
@@ -60,7 +62,14 @@ export default function STTPage() {
         recognitionRef.current = recognition;
       }
     }
-  }, []);
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {}
+      }
+    };
+  }, [speechLang]);
 
   const startRecording = () => {
     setError(null);
@@ -165,6 +174,30 @@ export default function STTPage() {
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               {t.featureSttDesc}
             </p>
+          </div>
+
+          {/* Speech Language Selector */}
+          <div className="flex items-center justify-center gap-2 flex-wrap">
+            {[
+              { code: 'ug-CN', label: 'ئۇيغۇرچە' },
+              { code: 'en-US', label: 'English' },
+              { code: 'tr-TR', label: 'Türkçe' },
+              { code: 'ar-SA', label: 'العربية' },
+              { code: 'zh-CN', label: '中文' },
+            ].map((l) => (
+              <button
+                key={l.code}
+                type="button"
+                onClick={() => setSpeechLang(l.code)}
+                className={`px-3 py-1 rounded-xl text-xs font-semibold transition ${
+                  speechLang === l.code
+                    ? 'bg-rose-600 text-white shadow-sm'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                {l.label}
+              </button>
+            ))}
           </div>
 
           {/* Big Mic Button */}

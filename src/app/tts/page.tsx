@@ -27,6 +27,14 @@ export default function TTSPage() {
   const [error, setError] = useState<string | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
 
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
   const sampleTexts = [
     'ئەسسالامۇئەلەيكۇم! بۈگۈن ھاۋا ئوچۇق ۋە كۆڭۈللۈك، كۈنىڭىز خۇشاللىققا تولسۇن.',
     'سۈنئىي ئىدراك ئارقىلىق تىلىمىز ۋە مەدەنىيىتىمىزنى يېڭى پەللىگە كۆتۈرۈش ئۈچۈن بىرلىكتە تىرىشايلى.',
@@ -282,14 +290,17 @@ export default function TTSPage() {
             )}
 
             {audioUrl && (
-              <a
-                href={audioUrl}
-                download="voice-reading.wav"
-                className="w-full py-2.5 px-4 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>{t.downloadAudio}</span>
-              </a>
+              <div className="space-y-2 pt-2">
+                <audio controls src={audioUrl} className="w-full h-10 rounded-xl" />
+                <a
+                  href={audioUrl}
+                  download="voice-reading.wav"
+                  className="w-full py-2.5 px-4 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{t.downloadAudio}</span>
+                </a>
+              </div>
             )}
           </div>
 
