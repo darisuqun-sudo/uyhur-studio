@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
   LayoutDashboard,
@@ -32,14 +32,24 @@ import {
 import { useSettings } from '../../context/SettingsContext';
 import { useAuth } from '../../context/AuthContext';
 import { DEFAULT_MODELS } from '../../lib/constants';
-import { getLocalUsers, saveLocalUsers, UserProfile, supabase } from '../../lib/supabase';
+import type { UserProfile } from '../../lib/supabase';
 import { FeatureCategory, HistoryItem } from '../../types';
+
+async function adminRequest(body?: Record<string, unknown>, offset = 0) {
+  const response = await fetch(`/api/admin/data?offset=${offset}`, {
+    cache: 'no-store',
+    ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'باشقۇرۇش مەشغۇلاتى مەغلۇپ بولدى.');
+  return data;
+}
 
 export default function AdminDashboardPage() {
   const {
     selectedModels,
     setModelForCategory,
-    applyGemini38FlashToAll,
+    resetDefaultModels,
     customModels,
     setCustomModelForCategory,
     openRouterApiKey,
@@ -56,6 +66,7 @@ export default function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState<'overview' | 'models' | 'users' | 'keys' | 'logs'>('overview');
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
+  const [totalUsers, setTotalUsers] = useState<number | null>(null);
   const [searchUserQuery, setSearchUserQuery] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'admin' | 'user'>('all');
   const [savedAlert, setSavedAlert] = useState<string | null>(null);
@@ -85,7 +96,6 @@ export default function AdminDashboardPage() {
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserUsername, setNewUserUsername] = useState('');
   const [newUserFullName, setNewUserFullName] = useState('');
-  const [newUserRole, setNewUserRole] = useState<'user' | 'admin'>('user');
 
   // Audit logs state
   const [remoteLogs, setRemoteLogs] = useState<HistoryItem[]>([]);
@@ -100,75 +110,23 @@ export default function AdminDashboardPage() {
     setLocalGeminiKey(geminiApiKey);
   }, [geminiApiKey]);
 
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async (offset = 0) => {
     setIsLoadingUsers(true);
-    const loaded = getLocalUsers();
-    setUsersList(loaded);
-
     try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (!error && data && data.length > 0) {
-        const remoteUsers: UserProfile[] = data.map((row: any) => ({
-          id: row.id,
-          email: row.email,
-          username: row.username || row.email?.split('@')[0] || 'user',
-          fullName: row.full_name || row.username || 'ئەزا',
-          role: row.role === 'admin' ? 'admin' : 'user',
-          createdAt: row.created_at || new Date().toISOString(),
-          generationsCount: row.generations_count || 0,
-        }));
-        const mergedMap = new Map<string, UserProfile>();
-        for (const u of [...remoteUsers, ...loaded]) {
-          if (u.email && !mergedMap.has(u.email.toLowerCase())) {
-            mergedMap.set(u.email.toLowerCase(), u);
-          }
-        }
-        const mergedList = Array.from(mergedMap.values());
-        setUsersList(mergedList);
-        saveLocalUsers(mergedList);
-      }
-    } catch {
-      // Offline / local fallback
+      const { users, logs, totalUsers } = await adminRequest(undefined, offset);
+      setUsersList((current) => offset ? [...current, ...users] : users);
+      setTotalUsers(totalUsers);
+      if (!offset) setRemoteLogs(logs);
+    } catch (error) {
+      setErrorAlert(error instanceof Error ? error.message : 'ساندانغا ئۇلىنىش مەغلۇپ بولدى.');
     } finally {
       setIsLoadingUsers(false);
     }
-  };
-
-  const fetchRemoteLogs = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('generation_history')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(50);
-
-      if (!error && data && data.length > 0) {
-        const mapped: HistoryItem[] = data.map((row: any) => ({
-          id: row.id,
-          type: (row.category || 'chat') as FeatureCategory,
-          title: row.title || `${row.category} مەشغۇلاتى`,
-          timestamp: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
-          input: row.input_payload,
-          output: row.output_result,
-          modelUsed: row.model_used || 'google/gemini-3.8-flash',
-        }));
-        setRemoteLogs(mapped);
-      }
-    } catch {
-      // Offline / local fallback
-    }
-  };
+  }, []);
 
   useEffect(() => {
-    if (isAdmin) {
-      fetchUsers();
-      fetchRemoteLogs();
-    }
-  }, [isAdmin]);
+    if (isAdmin) void fetchUsers();
+  }, [isAdmin, fetchUsers]);
 
   const showNotification = (msg: string) => {
     setErrorAlert(null);
@@ -184,106 +142,53 @@ export default function AdminDashboardPage() {
 
   const handleTestLatency = async () => {
     setIsTestingLatency(true);
-    const results: Record<string, number> = {};
-
-    const start1 = performance.now();
     try {
-      await fetch('https://openrouter.ai/api/v1/models', { method: 'HEAD', mode: 'no-cors' });
-      results['openrouter'] = Math.max(15, Math.round(performance.now() - start1));
-    } catch {
-      results['openrouter'] = 185;
+      setPingLatency(await adminRequest({ action: 'latency' }));
+    } catch (error) {
+      showErrorNotification(error instanceof Error ? error.message : 'سىناق مەغلۇپ بولدى.');
+    } finally {
+      setIsTestingLatency(false);
     }
-
-    const start2 = performance.now();
-    try {
-      await fetch('https://generativelanguage.googleapis.com', { method: 'HEAD', mode: 'no-cors' });
-      results['gemini'] = Math.max(12, Math.round(performance.now() - start2));
-    } catch {
-      results['gemini'] = 142;
-    }
-
-    const start3 = performance.now();
-    try {
-      await fetch('https://pqpuahxmyyaggrtalaho.supabase.co', { method: 'HEAD', mode: 'no-cors' });
-      results['supabase'] = Math.max(10, Math.round(performance.now() - start3));
-    } catch {
-      results['supabase'] = 98;
-    }
-
-    setPingLatency(results);
-    setIsTestingLatency(false);
-    showNotification('مودېل ۋە مۇلازىمېتىر ئۇلىنىش سۈرئىتى سىنالدى!');
   };
 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanEmail = newUserEmail.trim().toLowerCase();
-    if (!cleanEmail) return;
-
-    const cleanUsername = (newUserUsername.trim() || cleanEmail.split('@')[0]).toLowerCase();
-    const exists = usersList.some(
-      (u) => u.email.toLowerCase() === cleanEmail || u.username.toLowerCase() === cleanUsername
-    );
-    if (exists) {
-      showErrorNotification('بۇ ئېلخەت ياكى ئەزا نامى سىستېمىدا مەۋجۇت!');
-      return;
+    const email = newUserEmail.trim().toLowerCase();
+    const username = newUserUsername.trim().toLowerCase() || email.split('@')[0];
+    try {
+      await adminRequest({ action: 'invite', email, username, fullName: newUserFullName.trim() || username });
+      setShowAddUserModal(false);
+      setNewUserEmail('');
+      setNewUserUsername('');
+      setNewUserFullName('');
+      await fetchUsers();
+      showNotification('ئەزالىق تەكلىپى ئېلخەت ئارقىلىق ئەۋەتىلدى.');
+    } catch (error) {
+      showErrorNotification(error instanceof Error ? error.message : 'تەكلىپ ئەۋەتىش مەغلۇپ بولدى.');
     }
-
-    const newUser: UserProfile = {
-      id: 'usr_' + Math.random().toString(36).substring(2, 9),
-      email: cleanEmail,
-      username: cleanUsername,
-      fullName: newUserFullName.trim() || cleanUsername,
-      role: newUserRole,
-      createdAt: new Date().toISOString(),
-      lastActive: new Date().toISOString(),
-      generationsCount: 0,
-    };
-
-    const updated = [newUser, ...usersList];
-    setUsersList(updated);
-    saveLocalUsers(updated);
-    setShowAddUserModal(false);
-    setNewUserEmail('');
-    setNewUserUsername('');
-    setNewUserFullName('');
-    setNewUserRole('user');
-    showNotification('يېڭى ئەزا مۇۋەپپەقىيەتلىك قوشۇلدى!');
   };
 
   const toggleUserRole = async (id: string) => {
-    let targetRole: 'admin' | 'user' = 'user';
-    const updated = usersList.map((u) => {
-      if (u.id === id) {
-        targetRole = u.role === 'admin' ? 'user' : 'admin';
-        return { ...u, role: targetRole };
-      }
-      return u;
-    });
-    setUsersList(updated);
-    saveLocalUsers(updated);
-
+    const target = usersList.find((user) => user.id === id);
+    if (!target) return;
+    const role = target.role === 'admin' ? 'user' : 'admin';
     try {
-      await supabase.from('profiles').update({ role: targetRole }).eq('id', id);
-    } catch {}
-
-    showNotification('ئەزانىڭ سالاھىيىتى ئۆزگەرتىلدى!');
+      await adminRequest({ action: 'role', id, role });
+      setUsersList((users) => users.map((user) => user.id === id ? { ...user, role } : user));
+      showNotification('ئەزانىڭ سالاھىيىتى ئۆزگەرتىلدى.');
+    } catch (error) {
+      showErrorNotification(error instanceof Error ? error.message : 'سالاھىيەت ئۆزگەرتىش مەغلۇپ بولدى.');
+    }
   };
 
   const removeUser = async (id: string) => {
-    const target = usersList.find((u) => u.id === id);
-    if (target?.email === 'admin@aqil.ai') {
-      showErrorNotification('ئاساسىي باشقۇرغۇچى ھېساباتىنى ئۆچۈرۈشكە بولمايدۇ!');
-      return;
-    }
-    if (confirm('بۇ ئەزانى سىستېمىدىن ئۆچۈرۈشنى جەزملەشتۈرەمسىز؟')) {
-      const updated = usersList.filter((u) => u.id !== id);
-      setUsersList(updated);
-      saveLocalUsers(updated);
-      try {
-        await supabase.from('profiles').delete().eq('id', id);
-      } catch {}
+    if (!confirm('بۇ ئەزا ھېساباتىنى ئۆچۈرۈشنى جەزملەشتۈرەمسىز؟')) return;
+    try {
+      await adminRequest({ action: 'delete', id });
+      await fetchUsers();
       showNotification('ئەزا ئۆچۈرۈلدى.');
+    } catch (error) {
+      showErrorNotification(error instanceof Error ? error.message : 'ئەزانى ئۆچۈرۈش مەغلۇپ بولدى.');
     }
   };
 
@@ -303,22 +208,10 @@ export default function AdminDashboardPage() {
   const handleSyncModelsToSupabase = async () => {
     setIsSyncingModels(true);
     try {
-      localStorage.setItem('app_selected_models', JSON.stringify(selectedModels));
-      localStorage.setItem('app_custom_models', JSON.stringify(customModels));
-      localStorage.setItem('app_model_version', '3.8-expanded');
-
-      const rows = Object.entries(selectedModels).map(([category, model_id]) => ({
-        category,
-        model_id,
-        provider: model_id.startsWith('gemini-direct:') ? 'gemini' : 'openrouter',
-        is_active: true,
-        updated_at: new Date().toISOString(),
-      }));
-
-      await supabase.from('model_configs').upsert(rows, { onConflict: 'category' });
-      showNotification('بارلىق مودېل تەڭشەكلىرى مۇۋەپپەقىيەتلىك ساقلاندى!');
-    } catch {
-      showNotification('مودېل تەڭشەكلىرى يەرلىك سىستېمىغا ساقلاندى!');
+      await adminRequest({ action: 'models', models: selectedModels });
+      showNotification('مودېل تەڭشەكلىرى ساندانغا ساقلاندى.');
+    } catch (error) {
+      showErrorNotification(error instanceof Error ? error.message : 'مودېللارنى ساقلاش مەغلۇپ بولدى.');
     } finally {
       setIsSyncingModels(false);
     }
@@ -328,7 +221,7 @@ export default function AdminDashboardPage() {
     e.preventDefault();
     setOpenRouterApiKey(localOpenRouterKey.trim());
     setGeminiApiKey(localGeminiKey.trim());
-    showNotification('Master API ئاچقۇچلىرى مۇۋەپپەقىيەتلىك ساقلاندى!');
+    showNotification('بۇ توركۆرگۈچنىڭ API ئاچقۇچلىرى ساقلاندى.');
   };
 
   const handleVerifyKeys = async () => {
@@ -348,6 +241,7 @@ export default function AdminDashboardPage() {
         }),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
       setKeyTestResults(data.results || {});
       showNotification('API ئاچقۇچ تەكشۈرۈش تاماملاندى.');
     } catch {
@@ -473,7 +367,8 @@ export default function AdminDashboardPage() {
             type="password"
             autoFocus
             required
-            autoComplete="off"
+            autoComplete="current-password"
+            maxLength={256}
             value={enteredPin}
             onChange={(e) => setEnteredPin(e.target.value)}
             placeholder="باشقۇرغۇچى مەخپىي شىفىرىنى كىرگۈزۈڭ"
@@ -564,7 +459,7 @@ export default function AdminDashboardPage() {
           { id: 'overview', label: '📊 ئومۇمىي كۆرسەتكۈچ (Overview)', icon: Activity },
           { id: 'models', label: '🧠 مودېللارنى باشقۇرۇش (AI Models)', icon: Cpu },
           { id: 'users', label: '👥 تىزىملاتقان ئەزالار (Users & Supabase)', icon: Users },
-          { id: 'keys', label: '🔑 Master API ۋە سىستېما تەڭشىكى', icon: Key },
+          { id: 'keys', label: '🔑 API ۋە سىستېما تەڭشىكى', icon: Key },
           { id: 'logs', label: '📜 مەشغۇلات تارىخ خاتىرىسى (Audit Logs)', icon: Database },
         ].map((tab) => {
           const Icon = tab.icon;
@@ -595,25 +490,23 @@ export default function AdminDashboardPage() {
             {[
               {
                 title: 'جەمئىي تىزىملاتقان ئەزا',
-                value: usersList.length.toString(),
-                sub: `${usersList.filter((u) => u.role === 'admin').length} باشقۇرغۇچى · ${
-                  usersList.filter((u) => u.role !== 'admin').length
-                } ئەزا`,
+                value: totalUsers?.toString() ?? '—',
+                sub: `بۇ بەتتە ${usersList.length} ئەزا`,
                 icon: Users,
                 color: 'from-blue-500 to-indigo-600',
                 targetTab: 'users' as const,
               },
               {
-                title: 'سۈنئىي ئىدراك ھاسىللىشى',
-                value: (combinedLogs.length + 248).toString(),
+                title: 'يېقىنقى مەشغۇلات خاتىرىلىرى',
+                value: combinedLogs.length.toString(),
                 sub: `يېقىنقى خاتىرىلەر: ${combinedLogs.length} دانە`,
                 icon: Sparkles,
                 color: 'from-pink-500 to-rose-600',
                 targetTab: 'logs' as const,
               },
               {
-                title: 'ئاكتىپ سۈنئىي ئىدراك مودېللىرى',
-                value: '9 تۈر تۇتاشتۇرۇلدى',
+                title: 'تەڭشەلگەن قوراللار',
+                value: Object.keys(selectedModels).length.toString(),
                 sub: 'Google Gemini 3.8 Flash + OpenRouter',
                 icon: Cpu,
                 color: 'from-purple-500 to-indigo-600',
@@ -621,8 +514,8 @@ export default function AdminDashboardPage() {
               },
               {
                 title: 'Supabase سانلىق مەلۇمات ئامبىرى',
-                value: 'ئوڭۇشلۇق ئۇلاندى',
-                sub: 'pqpuahxmyyaggrtalaho',
+                value: totalUsers === null ? '—' : 'ئوڭۇشلۇق ئۇلاندى',
+                sub: 'Supabase',
                 icon: Database,
                 color: 'from-emerald-500 to-teal-600',
                 targetTab: 'keys' as const,
@@ -683,25 +576,22 @@ export default function AdminDashboardPage() {
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-1">
                 <span className="font-semibold text-slate-700 dark:text-slate-300">OpenRouter API</span>
                 <div className="text-base font-bold font-mono text-purple-600 dark:text-purple-400">
-                  {pingLatency['openrouter'] ? `${pingLatency['openrouter']} ms` : '120 ms (تېز)'}
+                  {pingLatency['openrouter'] == null ? '—' : `${pingLatency['openrouter']} ms`}
                 </div>
-                <span className="text-[10px] text-emerald-500 font-bold">● توردىكى ھالەت نورمال</span>
               </div>
 
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-1">
                 <span className="font-semibold text-slate-700 dark:text-slate-300">Google Gemini API</span>
                 <div className="text-base font-bold font-mono text-blue-600 dark:text-blue-400">
-                  {pingLatency['gemini'] ? `${pingLatency['gemini']} ms` : '95 ms (ئەڭ يۇقىرى سۈرئەت)'}
+                  {pingLatency['gemini'] == null ? '—' : `${pingLatency['gemini']} ms`}
                 </div>
-                <span className="text-[10px] text-emerald-500 font-bold">● فلاجىمان سۈرئەتتە چاقىرىش</span>
               </div>
 
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-1">
                 <span className="font-semibold text-slate-700 dark:text-slate-300">Supabase Database</span>
                 <div className="text-base font-bold font-mono text-emerald-600 dark:text-emerald-400">
-                  {pingLatency['supabase'] ? `${pingLatency['supabase']} ms` : '80 ms (ئەلا)'}
+                  {pingLatency['supabase'] == null ? '—' : `${pingLatency['supabase']} ms`}
                 </div>
-                <span className="text-[10px] text-emerald-500 font-bold">● زىيارەتچىلەر جەدۋىلى تەييار</span>
               </div>
             </div>
           </div>
@@ -760,7 +650,7 @@ export default function AdminDashboardPage() {
               <button
                 type="button"
                 onClick={() => {
-                  applyGemini38FlashToAll();
+                  resetDefaultModels();
                   showNotification('بارلىق بۆلەكلەرگە Gemini 3.8 Flash بېكىتىلدى!');
                 }}
                 className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-500/20 transition flex items-center gap-1.5"
@@ -899,7 +789,7 @@ export default function AdminDashboardPage() {
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={fetchUsers}
+                onClick={() => void fetchUsers()}
                 disabled={isLoadingUsers}
                 className="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition flex items-center gap-1.5"
                 title="سانداندىن قايتا يۈكلەش"
@@ -1022,6 +912,11 @@ export default function AdminDashboardPage() {
               </table>
             </div>
           </div>
+          {totalUsers !== null && usersList.length < totalUsers && (
+            <button type="button" disabled={isLoadingUsers} onClick={() => void fetchUsers(usersList.length)} className="text-sm font-semibold text-blue-500 disabled:opacity-50">
+              تېخىمۇ كۆپ ئەزا كۆرسىتىش
+            </button>
+          )}
         </div>
       )}
 
@@ -1035,7 +930,7 @@ export default function AdminDashboardPage() {
             <div className="flex items-center justify-between flex-wrap gap-2">
               <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Key className="w-4 h-4 text-purple-500" />
-                <span>ئاساسىي Master API ئاچقۇچلىرى</span>
+                <span>بۇ توركۆرگۈچنىڭ API ئاچقۇچلىرى</span>
               </h3>
 
               <div className="flex items-center gap-2">
@@ -1063,7 +958,7 @@ export default function AdminDashboardPage() {
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    OpenRouter Master API Key
+                    OpenRouter API Key
                   </label>
                   <a
                     href="https://openrouter.ai/settings/keys"
@@ -1096,7 +991,7 @@ export default function AdminDashboardPage() {
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Google Gemini Master API Key
+                    Google Gemini API Key
                   </label>
                   <a
                     href="https://aistudio.google.com/app/apikey"
@@ -1184,7 +1079,7 @@ export default function AdminDashboardPage() {
                 <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200/50 dark:border-emerald-900/30 sm:col-span-2 lg:col-span-1">
                   <span className="text-[10px] text-slate-400 block mb-0.5">ساندان ئادرېسى (Project URL)</span>
                   <strong className="text-emerald-600 dark:text-emerald-400 font-mono text-[11px] select-all break-all">
-                    https://pqpuahxmyyaggrtalaho.supabase.co
+                    {process.env.NEXT_PUBLIC_SUPABASE_URL || '—'}
                   </strong>
                 </div>
               </div>
@@ -1195,7 +1090,7 @@ export default function AdminDashboardPage() {
                     ساندان جەدۋەل قۇرۇلمىسى: <code className="text-blue-500 font-mono">supabase/schema.sql</code>
                   </span>
                   <a
-                    href="https://supabase.com/dashboard/project/pqpuahxmyyaggrtalaho/sql"
+                    href="https://supabase.com/dashboard/projects"
                     target="_blank"
                     rel="noreferrer"
                     className="text-blue-600 dark:text-blue-400 hover:underline font-bold text-xs"
@@ -1364,20 +1259,6 @@ export default function AdminDashboardPage() {
                   placeholder="ئەلىم نەزەر"
                   className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  سالاھىيەت رولى
-                </label>
-                <select
-                  value={newUserRole}
-                  onChange={(e) => setNewUserRole(e.target.value as any)}
-                  className="w-full p-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="user">ئادەتتىكى ئەزا (User)</option>
-                  <option value="admin">باشقۇرغۇچى (Admin)</option>
-                </select>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2">

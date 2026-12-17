@@ -23,14 +23,16 @@ export function rateLimit(options: RateLimitOptions) {
         return { success: false, remaining: 0 };
       }
 
+      if (!tokenCache.has(token) && tokenCache.size >= options.uniqueTokenPerInterval) {
+        for (const [key, entries] of tokenCache) {
+          if ((entries.at(-1) ?? 0) <= windowStart) tokenCache.delete(key);
+        }
+        if (tokenCache.size >= options.uniqueTokenPerInterval) {
+          return { success: false, remaining: 0 };
+        }
+      }
       validTimestamps.push(now);
       tokenCache.set(token, validTimestamps);
-
-      // Simple LRU cache size bounding
-      if (tokenCache.size > options.uniqueTokenPerInterval) {
-        const oldestKey = tokenCache.keys().next().value;
-        if (oldestKey) tokenCache.delete(oldestKey);
-      }
 
       return { success: true, remaining: limit - validTimestamps.length };
     },
@@ -43,9 +45,6 @@ export const apiRateLimiter = rateLimit({
 });
 
 export function getClientIp(req: Request): string {
-  const forwarded = req.headers.get('x-forwarded-for');
-  if (forwarded) {
-    return forwarded.split(',')[0].trim();
-  }
-  return req.headers.get('x-real-ip') || '127.0.0.1';
+  const header = process.env.VERCEL === '1' ? 'x-vercel-forwarded-for' : process.env.TRUSTED_CLIENT_IP_HEADER;
+  return (header && req.headers.get(header)?.split(',')[0].trim().slice(0, 64)) || 'unknown';
 }

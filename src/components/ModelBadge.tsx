@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import { Cpu, ChevronRight, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
-import { useAuth } from '../context/AuthContext';
 import { ModelSelectorModal } from './ModelSelectorModal';
 import { FeatureCategory } from '../types';
 import { DEFAULT_MODELS } from '../lib/constants';
@@ -14,7 +13,6 @@ interface ModelBadgeProps {
 
 export const ModelBadge: React.FC<ModelBadgeProps> = ({ category }) => {
   const { t, selectedModels } = useSettings();
-  const { isAdmin } = useAuth();
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const modelId = selectedModels[category];
@@ -24,10 +22,12 @@ export const ModelBadge: React.FC<ModelBadgeProps> = ({ category }) => {
   const displayName = foundPreset ? foundPreset.name : modelId;
   const isDirectGemini = modelId.startsWith('gemini-direct:') || modelId.startsWith('gemini');
   const isNative = modelId.startsWith('browser-native:');
+  const isPollinations = modelId.startsWith('pollinations:');
 
   let providerLabel = 'OpenRouter';
   if (isDirectGemini) providerLabel = 'Google Gemini Direct';
   if (isNative) providerLabel = 'Native Audio Engine';
+  if (isPollinations) providerLabel = 'Pollinations Free AI';
 
   return (
     <>
@@ -53,8 +53,7 @@ export const ModelBadge: React.FC<ModelBadgeProps> = ({ category }) => {
           </div>
         </div>
 
-        {isAdmin && (
-          <button
+        <button
             type="button"
             onClick={() => setIsModalOpen(true)}
             className="flex items-center gap-1.5 text-xs font-bold text-blue-600 dark:text-blue-400 hover:text-white dark:hover:text-white bg-blue-500/10 hover:bg-gradient-to-r hover:from-blue-600 hover:to-indigo-600 px-3.5 py-2 rounded-xl transition-all duration-200 border border-blue-500/25 hover:border-transparent shadow-sm"
@@ -62,16 +61,13 @@ export const ModelBadge: React.FC<ModelBadgeProps> = ({ category }) => {
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>{t.changeModel}</span>
           </button>
-        )}
       </div>
 
-      {isAdmin && (
-        <ModelSelectorModal
+      <ModelSelectorModal
           isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
           category={category}
         />
-      )}
     </>
   );
 };

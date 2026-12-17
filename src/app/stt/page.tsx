@@ -17,6 +17,7 @@ import {
 import Link from 'next/link';
 import { useSettings } from '../../context/SettingsContext';
 import { ModelBadge } from '../../components/ModelBadge';
+import { MAX_UPLOAD_BYTES } from '../../lib/media-limits';
 import { containsNonArabicLetters, convertToUyghurArabicScript } from '../../lib/uyghur-script';
 
 export default function STTPage() {
@@ -32,79 +33,50 @@ export default function STTPage() {
 
   const recognitionRef = useRef<any>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
+  const streamRef = useRef<MediaStream | null>(null);
+  const recordingPending = useRef(false);
+  const activeRef = useRef(true);
   const latestRawTranscriptRef = useRef<string>('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const isUyghurMode = speechLang === 'ug-CN';
 
-  // Ensure any existing transcript is immediately converted if user switches to Uyghur mode
   useEffect(() => {
-    if (isUyghurMode) {
-      if (transcript && containsNonArabicLetters(transcript)) {
-        const converted = convertToUyghurArabicScript(transcript);
-        setTranscript(converted);
-      }
-      if (refinedText && containsNonArabicLetters(refinedText)) {
-        const converted = convertToUyghurArabicScript(refinedText);
-        setRefinedText(converted);
-      }
-    }
-  }, [isUyghurMode, transcript, refinedText]);
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const SpeechRecognition =
-        (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-      if (SpeechRecognition) {
-        const recognition = new SpeechRecognition();
-        recognition.continuous = true;
-        recognition.interimResults = true;
-        recognition.lang = speechLang;
-
-        recognition.onresult = (event: any) => {
-          let fullText = '';
-          for (let i = 0; i < event.results.length; i++) {
-            fullText += event.results[i][0].transcript + ' ';
-          }
-          const rawTrimmed = fullText.trim();
-          if (rawTrimmed) {
-            latestRawTranscriptRef.current = rawTrimmed;
-            const formatted =
-              speechLang === 'ug-CN'
-                ? convertToUyghurArabicScript(rawTrimmed)
-                : rawTrimmed;
-            setTranscript(formatted);
-            setRefinedText(formatted);
-          }
-        };
-
-        recognition.onerror = (event: any) => {
-          console.warn('Speech recognition warning:', event.error);
-          if (event.error === 'not-allowed') {
-            setError('مىكروفون ئىشلىتىش رۇخسىتى بېرىلمىدى. توركۆرگۈچ تەڭشىكىدىن مىكروفونغا يول قويۇڭ.');
-            setIsRecording(false);
-          }
-        };
-
-        recognition.onend = () => {
-          setIsRecording(false);
-        };
-
-        recognitionRef.current = recognition;
-      }
+    activeRef.current = true;
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const recognition = SpeechRecognition ? new SpeechRecognition() : null;
+    if (recognition) {
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = speechLang;
+      recognition.onresult = (event: any) => {
+        const raw = Array.from(event.results as ArrayLike<{ 0: { transcript: string } }>)
+          .map((result) => result[0].transcript).join(' ').trim();
+        latestRawTranscriptRef.current = raw;
+        setTranscript(speechLang === 'ug-CN' ? convertToUyghurArabicScript(raw) : raw);
+      };
+      recognition.onerror = (event: { error: string }) => {
+        if (event.error !== 'aborted') setError('توركۆرگۈچ ئاۋازنى تونۇيالمىدى. مىكروفون ۋە تىل تەڭشىكىنى تەكشۈرۈڭ.');
+      };
+      recognition.onend = () => setIsRecording(false);
+      recognitionRef.current = recognition;
     }
     return () => {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.stop();
-        } catch {}
+      activeRef.current = false;
+      if (recognition) {
+        recognition.onend = null;
+        recognition.onerror = null;
+        recognition.onresult = null;
+        recognition.abort();
       }
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-        try {
-          mediaRecorderRef.current.stop();
-        } catch {}
+      recognitionRef.current = null;
+      const recorder = mediaRecorderRef.current;
+      if (recorder && recorder.state !== 'inactive') {
+        recorder.onstop = null;
+        recorder.stop();
       }
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
     };
   }, [speechLang]);
 
@@ -112,9 +84,8 @@ export default function STTPage() {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onloadend = () => {
-        const result = reader.result as string;
-        const base64 = result.includes(',') ? result.split(',')[1] : result;
-        resolve(base64);
+        if (typeof reader.result !== 'string') return reject(new Error('ئاۋاز ھۆججىتى ئوقۇلمىدى.'));
+        resolve(reader.result.split(',')[1]);
       };
       reader.onerror = reject;
       reader.readAsDataURL(blob);
@@ -126,7 +97,7 @@ export default function STTPage() {
     mimeType?: string;
     rawText?: string;
   }) => {
-    const rawToProcess = (params.rawText ?? latestRawTranscriptRef.current) || transcript;
+    const rawToProcess = params.audioBase64 ? '' : (params.rawText ?? (transcript || latestRawTranscriptRef.current));
     if (!params.audioBase64 && !rawToProcess.trim()) return;
 
     setLoading(true);
@@ -163,97 +134,92 @@ export default function STTPage() {
 
       setTranscript(finalTranscript);
       setRefinedText(finalRefined);
+      if (data.warning) setError(data.warning);
 
       addHistory({
         type: 'stt',
         title: `ئاۋازدىن تېكىستكە: ${finalRefined.slice(0, 30)}...`,
         input: finalTranscript,
         output: finalRefined,
-        modelUsed: selectedModels.stt,
+        modelUsed: data.model,
       });
-    } catch (err: any) {
-      if (speechLang === 'ug-CN' && rawToProcess.trim()) {
-        const localConverted = convertToUyghurArabicScript(rawToProcess.trim());
-        setTranscript(localConverted);
-        setRefinedText(localConverted);
-      } else {
-        setError(err.message || 'خاتالىق كۆرۈلدى');
-      }
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'ئاۋازنى يېزىققا ئايلاندۇرۇش مەغلۇپ بولدى.');
     } finally {
       setLoading(false);
     }
   };
 
   const startRecording = async () => {
+    if (recordingPending.current || isRecording || loading) return;
     setError(null);
     latestRawTranscriptRef.current = '';
-    audioChunksRef.current = [];
-
-    // 1. Start MediaRecorder for high-accuracy multimodal audio capture
-    if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+    setTranscript('');
+    setRefinedText('');
+    if (selectedModels.stt.startsWith('browser-native:')) {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const recorder = new MediaRecorder(stream);
-        recorder.ondataavailable = (e) => {
-          if (e.data && e.data.size > 0) {
-            audioChunksRef.current.push(e.data);
-          }
-        };
-        recorder.onstop = async () => {
-          stream.getTracks().forEach((track) => track.stop());
-          if (audioChunksRef.current.length > 0) {
-            const audioBlob = new Blob(audioChunksRef.current, {
-              type: recorder.mimeType || 'audio/webm',
-            });
-            try {
-              const base64 = await blobToBase64(audioBlob);
-              await processAudioOrTranscript({
-                audioBase64: base64,
-                mimeType: recorder.mimeType || 'audio/webm',
-                rawText: latestRawTranscriptRef.current || transcript,
-              });
-            } catch {}
-          }
-        };
-        recorder.start();
-        mediaRecorderRef.current = recorder;
-      } catch (err) {
-        console.warn('MediaRecorder start warning:', err);
-      }
-    }
-
-    // 2. Start live Web Speech Recognition with instant Uyghur Arabic script conversion
-    if (recognitionRef.current) {
-      try {
+        if (!recognitionRef.current) throw new Error();
         recognitionRef.current.start();
         setIsRecording(true);
       } catch {
-        setIsRecording(true);
+        setError('بۇ توركۆرگۈچتە بىۋاسىتە ئاۋاز تونۇشنى باشلىغىلى بولمىدى.');
       }
-    } else {
-      setIsRecording(true);
-      setTimeout(() => {
-        const demoUyghur =
-          'ئەسسالامۇئەلەيكۇم! بۈگۈن ھاۋا ئىنتايىن ئوچۇق ۋە كۆڭۈللۈك، بىز يېڭى پىلانلارنى ئەمەلىيلەشتۈرۈۋاتىمىز.';
-        setTranscript(demoUyghur);
-        setRefinedText(demoUyghur);
+      return;
+    }
+
+    recordingPending.current = true;
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new Error();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!activeRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      streamRef.current = stream;
+      const mimeType = ['audio/webm;codecs=opus', 'audio/mp4'].find((format) => MediaRecorder.isTypeSupported(format));
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      mediaRecorderRef.current = recorder;
+      const chunks: Blob[] = [];
+      let bytes = 0;
+      recorder.ondataavailable = ({ data }) => {
+        bytes += data.size;
+        if (data.size && bytes <= MAX_UPLOAD_BYTES) chunks.push(data);
+        if (bytes > MAX_UPLOAD_BYTES && recorder.state !== 'inactive') recorder.stop();
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
         setIsRecording(false);
-      }, 2500);
+        if (bytes > MAX_UPLOAD_BYTES || chunks.length === 0) {
+          setError(bytes > MAX_UPLOAD_BYTES ? 'ئاۋاز ھۆججىتى ئەڭ كۆپ 3 MB بولۇشى كېرەك.' : 'ئاۋاز خاتىرىلەنمىدى.');
+          return;
+        }
+        try {
+          const audio = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+          await processAudioOrTranscript({ audioBase64: await blobToBase64(audio), mimeType: audio.type });
+        } catch {
+          setError('خاتىرىلەنگەن ئاۋازنى ئوقۇغىلى بولمىدى.');
+        }
+      };
+      recorder.onerror = () => setError('ئاۋاز خاتىرىلەشتە خاتالىق كۆرۈلدى.');
+      recorder.start(1000);
+      setIsRecording(true);
+    } catch {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      setError('مىكروفوننى ئىشلەتكىلى بولمىدى. رۇخسەت ۋە توركۆرگۈچنى تەكشۈرۈڭ.');
+    } finally {
+      recordingPending.current = false;
     }
   };
 
   const stopRecording = () => {
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch {}
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      recorder.stop();
+      return;
     }
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      try {
-        mediaRecorderRef.current.stop();
-      } catch {}
-    }
-    setIsRecording(false);
+    recognitionRef.current?.stop();
   };
 
   const handleAudioFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -261,8 +227,9 @@ export default function STTPage() {
     if (!file) return;
     setError(null);
 
-    if (file.size > 15 * 1024 * 1024) {
-      setError('ئاۋاز ھۆججىتى بەك چوڭ (ئەڭ چوڭ بولغاندا 15MB غىچە يۈكلەڭ).');
+    e.target.value = '';
+    if (!file.size || file.size > MAX_UPLOAD_BYTES) {
+      setError('ئاۋاز ھۆججىتى بەك چوڭ (ئەڭ چوڭ بولغاندا 3 MB غىچە يۈكلەڭ).');
       return;
     }
 
@@ -272,7 +239,6 @@ export default function STTPage() {
       await processAudioOrTranscript({
         audioBase64: base64,
         mimeType: file.type || 'audio/mp3',
-        rawText: transcript,
       });
     } catch {
       setError('ئاۋاز ھۆججىتىنى ئوقۇشتا خاتالىق كۆرۈلدى.');

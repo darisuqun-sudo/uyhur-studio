@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Sparkles,
@@ -12,6 +13,7 @@ import {
   Video,
   MessageSquare,
   History,
+  Settings,
   ScanText,
   PenTool,
   Megaphone,
@@ -125,9 +127,11 @@ export const Navbar: React.FC = () => {
               <div className="relative">
                 <div className="absolute -inset-1 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-500 to-cyan-400 opacity-35 group-hover:opacity-75 blur-sm transition duration-300" />
                 <div className="relative w-10 h-10 rounded-2xl overflow-hidden shadow-lg ring-1 ring-white/20 dark:ring-slate-700/80 bg-slate-900 flex-shrink-0">
-                  <img
+                  <Image
                     src="/logo.png"
-                    alt="ئاقىللار مۇنبىرى"
+                    width={40}
+                    height={40}
+                    alt=""
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                 </div>
@@ -310,7 +314,7 @@ export const Navbar: React.FC = () => {
           <div className="relative ms-auto w-72 max-w-[85vw] h-full bg-white dark:bg-slate-950 p-5 shadow-2xl flex flex-col overflow-y-auto no-scrollbar border-s border-slate-200 dark:border-slate-800 animate-in slide-in-from-end duration-200">
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800 mb-4">
               <div className="flex items-center gap-2">
-                <img src="/logo.png" alt="Logo" className="w-8 h-8 rounded-lg" />
+                <Image src="/logo.png" width={32} height={32} alt="" className="w-8 h-8 rounded-lg" />
                 <span className="font-bold text-sm text-slate-900 dark:text-white">
                   {t.brandTitle}
                 </span>
@@ -398,6 +402,11 @@ export const Navbar: React.FC = () => {
               >
                 <History className="w-4 h-4 text-slate-400" />
                 <span>{t.navHistory}</span>
+              </Link>
+
+              <Link href="/settings" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-900">
+                <Settings className="w-4 h-4 text-slate-400" />
+                <span>{t.navSettings}</span>
               </Link>
 
               {isAdmin && (

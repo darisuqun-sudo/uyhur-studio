@@ -18,6 +18,7 @@ import {
   Radio,
   Compass,
   LayoutDashboard,
+  Settings,
   Cpu,
 } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
@@ -155,6 +156,13 @@ export const Sidebar: React.FC = () => {
             </div>
             <span className="flex-1">{t.navHistory}</span>
             {pathname === '/history' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+          </Link>
+
+          <Link href="/settings" className={navItemClass(pathname === '/settings')}>
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-slate-500/10">
+              <Settings className="h-4 w-4" />
+            </span>
+            <span className="flex-1">{t.navSettings}</span>
           </Link>
 
           {/* 4. Admin Panel Direct Link — Strictly visible ONLY to authenticated Administrator */}

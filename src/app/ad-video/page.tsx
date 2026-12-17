@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import {
   Video,
   Upload,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import { ModelBadge } from '../../components/ModelBadge';
+import { IMAGE_ACCEPT, MAX_UPLOAD_BYTES } from '../../lib/media-limits';
 
 export default function AdVideoPage() {
   const { t, selectedModels, openRouterApiKey, geminiApiKey, addHistory } = useSettings();
@@ -35,13 +37,19 @@ export default function AdVideoPage() {
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImagePreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    e.target.value = '';
+    setError(null);
+    if (!IMAGE_ACCEPT.split(',').includes(file.type) || !file.size || file.size > MAX_UPLOAD_BYTES) {
+      setError('PNG، JPG ياكى WebP فورماتىدىكى 3 MB دىن كىچىك سۈرەتنى تاللاڭ.');
+      return;
     }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setImagePreview(reader.result);
+    };
+    reader.onerror = () => setError('رەسىم ھۆججىتىنى ئوقۇغىلى بولمىدى.');
+    reader.readAsDataURL(file);
   };
 
   const handleGenerate = async (e: React.FormEvent) => {
@@ -158,16 +166,19 @@ export default function AdVideoPage() {
               <label className="relative flex flex-col items-center justify-center p-4 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl hover:border-purple-500 cursor-pointer bg-slate-50 dark:bg-slate-950 transition overflow-hidden">
                 <input
                   type="file"
-                  accept="image/*"
+                  accept={IMAGE_ACCEPT}
                   onChange={handleImageUpload}
                   className="hidden"
                 />
                 {imagePreview ? (
                   <div className="relative w-full h-32 flex items-center justify-center">
-                    <img
+                    <Image
+                      unoptimized
+                      width={320}
+                      height={128}
                       src={imagePreview}
                       alt="Product"
-                      className="max-h-full max-w-full object-contain rounded-xl"
+                      className="max-h-full max-w-full h-auto w-auto object-contain rounded-xl"
                     />
                     <span className="absolute bottom-1 right-1 bg-black/60 text-white text-[10px] px-2 py-0.5 rounded">
                       ئالماشتۇرۇش

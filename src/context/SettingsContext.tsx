@@ -7,7 +7,7 @@ import { en } from '../locales/en';
 import { ar } from '../locales/ar';
 import { tr } from '../locales/tr';
 import { DEFAULT_SELECTED_MODELS } from '../lib/constants';
-import { logGenerationToSupabase } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 
 interface SettingsContextType {
   language: Language;
@@ -20,7 +20,7 @@ interface SettingsContextType {
   setGeminiApiKey: (key: string) => void;
   selectedModels: Record<FeatureCategory, string>;
   setModelForCategory: (category: FeatureCategory, modelId: string) => void;
-  applyGemini38FlashToAll: () => void;
+  resetDefaultModels: () => void;
   customModels: Record<FeatureCategory, string>;
   setCustomModelForCategory: (category: FeatureCategory, modelId: string) => void;
   history: HistoryItem[];
@@ -72,7 +72,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       const savedTheme = localStorage.getItem('app_theme') as Theme;
-      if (savedTheme) {
+      if (savedTheme === 'light' || savedTheme === 'dark') {
         setThemeState(savedTheme);
       }
 
@@ -83,28 +83,54 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (savedGeminiKey) setGeminiApiKeyState(savedGeminiKey);
 
       const savedModels = localStorage.getItem('app_selected_models');
-      const modelVersion = localStorage.getItem('app_model_version');
-
-      if (savedModels && modelVersion === '3.8-expanded') {
-        setSelectedModelsState({ ...DEFAULT_SELECTED_MODELS, ...JSON.parse(savedModels) });
-      } else {
-        setSelectedModelsState(DEFAULT_SELECTED_MODELS);
-        localStorage.setItem('app_selected_models', JSON.stringify(DEFAULT_SELECTED_MODELS));
-        localStorage.setItem('app_model_version', '3.8-expanded');
+      const defaults = { ...DEFAULT_SELECTED_MODELS };
+      if (savedModels) {
+        const stored = JSON.parse(savedModels);
+        for (const category of Object.keys(defaults) as FeatureCategory[]) {
+          if (typeof stored?.[category] === 'string' && stored[category].trim()) {
+            defaults[category] = stored[category];
+          }
+        }
+        if (defaults.image === 'google/gemini-3.8-flash') defaults.image = DEFAULT_SELECTED_MODELS.image;
+        if (['google/gemini-3.8-flash', 'gemini-direct:gemini-3.8-flash'].includes(defaults.tts)) defaults.tts = DEFAULT_SELECTED_MODELS.tts;
+        if (defaults.video === 'google/veo-2.0-generate-001') defaults.video = DEFAULT_SELECTED_MODELS.video;
+        setSelectedModelsState(defaults);
       }
 
       const savedCustomModels = localStorage.getItem('app_custom_models');
       if (savedCustomModels) {
-        setCustomModelsState({ ...customModels, ...JSON.parse(savedCustomModels) });
+        const stored = JSON.parse(savedCustomModels);
+        setCustomModelsState((current) => ({ ...current, ...stored }));
       }
 
       const savedHistory = localStorage.getItem('app_history');
       if (savedHistory) {
-        setHistoryState(JSON.parse(savedHistory));
+        const stored = JSON.parse(savedHistory);
+        if (Array.isArray(stored)) setHistoryState(stored.filter((item) => item && typeof item.id === 'string' && typeof item.title === 'string'));
       }
     } catch (e) {
       console.error('Error loading settings from localStorage', e);
     }
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    void supabase.from('model_configs').select('category,model_id').eq('is_active', true).then(({ data, error }) => {
+      if (!active || error || !data) return;
+      setSelectedModelsState((current) => {
+        const updated = { ...current };
+        for (const row of data) {
+          const category = row.category as FeatureCategory;
+          if (Object.hasOwn(DEFAULT_SELECTED_MODELS, category) && current[category] === DEFAULT_SELECTED_MODELS[category] &&
+              typeof row.model_id === 'string' && row.model_id !== 'google/gemini-3.8-flash') {
+            updated[category] = row.model_id;
+          }
+        }
+        return updated;
+      });
+    });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -167,18 +193,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   };
 
-  const applyGemini38FlashToAll = () => {
-    const allGemini38: Record<FeatureCategory, string> = {
-      chat: 'google/gemini-3.8-flash',
-      translate: 'google/gemini-3.8-flash',
-      image: 'google/gemini-3.8-flash',
-      tts: 'google/gemini-3.8-flash',
-      video: 'google/gemini-3.8-flash',
-      ocr: 'google/gemini-3.8-flash',
-      writer: 'google/gemini-3.8-flash',
-      stt: 'google/gemini-3.8-flash',
-      marketing: 'google/gemini-3.8-flash',
-    };
+  const resetDefaultModels = () => {
     const clearedCustom: Record<FeatureCategory, string> = {
       chat: '',
       translate: '',
@@ -190,12 +205,11 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       stt: '',
       marketing: '',
     };
-    setSelectedModelsState(allGemini38);
+    setSelectedModelsState(DEFAULT_SELECTED_MODELS);
     setCustomModelsState(clearedCustom);
     try {
-      localStorage.setItem('app_selected_models', JSON.stringify(allGemini38));
+      localStorage.setItem('app_selected_models', JSON.stringify(DEFAULT_SELECTED_MODELS));
       localStorage.setItem('app_custom_models', JSON.stringify(clearedCustom));
-      localStorage.setItem('app_model_version', '3.8-expanded');
     } catch {}
   };
 
@@ -221,13 +235,6 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         localStorage.setItem('app_history', JSON.stringify(updated));
       } catch {}
       return updated;
-    });
-    logGenerationToSupabase({
-      category: item.type,
-      title: item.title,
-      input: item.input,
-      output: item.output,
-      modelUsed: item.modelUsed,
     });
   };
 
@@ -264,7 +271,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setGeminiApiKey,
         selectedModels,
         setModelForCategory,
-        applyGemini38FlashToAll,
+        resetDefaultModels,
         customModels,
         setCustomModelForCategory,
         history,

@@ -3,12 +3,10 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import {
   UserProfile,
-  getCurrentUserSession,
   loginVisitorUser,
   registerVisitorUser,
-  saveCurrentUserSession,
   supabase,
-  isReservedAdminIdentifier,
+  visitorProfile,
 } from '../lib/supabase';
 
 interface AuthContextType {
@@ -27,7 +25,7 @@ interface AuthContextType {
     password?: string;
     fullName: string;
     username: string;
-  }) => Promise<{ success: boolean; error?: string }>;
+  }) => Promise<{ success: boolean; error?: string; needsConfirmation?: boolean }>;
   logout: () => void;
   verifyAdminPin: (pin: string) => Promise<{ success: boolean; error?: string }>;
   lockAdminSession: () => Promise<void>;
@@ -72,40 +70,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // 1. Check server-verified HttpOnly admin session cookie
     checkServerAdminSession();
 
-    // 2. Load sanitized visitor session from client storage
-    const localSession = getCurrentUserSession();
-    if (localSession) {
-      setUser(localSession);
-    }
-
-    // 3. Listen to Supabase visitor auth state changes
     try {
-      const {
-        data: { subscription },
-      } = supabase.auth.onAuthStateChange((_event: any, session: any) => {
-        if (session?.user?.email && !isReservedAdminIdentifier(session.user.email)) {
-          const profile: UserProfile = {
-            id: session.user.id,
-            email: session.user.email,
-            username:
-              session.user.user_metadata?.username ||
-              session.user.email.split('@')[0] ||
-              'user',
-            fullName: session.user.user_metadata?.full_name || 'ئەزا',
-            role: 'user', // Strictly visitor role
-            createdAt: session.user.created_at || new Date().toISOString(),
-          };
-          setUser(profile);
-          saveCurrentUserSession(profile);
-        }
-      });
-
-      return () => {
-        subscription.unsubscribe();
-      };
-    } catch {} finally {
+      localStorage.removeItem('aqil_current_user_session');
+      localStorage.removeItem('aqil_supabase_mock_users');
+    } catch {}
+    if (!supabase) {
       setIsLoading(false);
+      return;
     }
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(visitorProfile(session?.user));
+      setIsLoading(false);
+    });
+    return () => subscription.unsubscribe();
   }, [checkServerAdminSession]);
 
   const openAuthModal = (tab: 'login' | 'register' = 'login') => {
@@ -136,8 +113,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     username: string;
   }) => {
     setIsLoading(true);
-    const { user: registeredUser, error } = await registerVisitorUser(params);
+    const { user: registeredUser, error, needsConfirmation } = await registerVisitorUser(params);
     setIsLoading(false);
+    if (needsConfirmation) return { success: true, needsConfirmation: true };
     if (error || !registeredUser) {
       return { success: false, error: error || 'تىزىملىتىش مەغلۇپ بولدى' };
     }
@@ -186,10 +164,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async () => {
     try {
-      await supabase.auth.signOut();
+      await supabase?.auth.signOut({ scope: 'local' });
     } catch {}
     setUser(null);
-    saveCurrentUserSession(null);
   };
 
   return (

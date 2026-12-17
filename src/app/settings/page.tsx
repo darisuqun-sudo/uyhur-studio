@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import {
   Settings,
   Key,
@@ -17,7 +16,6 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
-import { useAuth } from '../../context/AuthContext';
 import { DEFAULT_MODELS } from '../../lib/constants';
 
 export default function SettingsPage() {
@@ -31,11 +29,10 @@ export default function SettingsPage() {
     setGeminiApiKey,
     selectedModels,
     setModelForCategory,
-    applyGemini38FlashToAll,
+    resetDefaultModels,
     customModels,
     setCustomModelForCategory,
   } = useSettings();
-  const { isAdmin } = useAuth();
 
   const [localOpenRouterKey, setLocalOpenRouterKey] = useState(openRouterApiKey);
   const [localGeminiKey, setLocalGeminiKey] = useState(geminiApiKey);
@@ -69,7 +66,7 @@ export default function SettingsPage() {
   ] as const;
 
   const handleApplyAll = () => {
-    applyGemini38FlashToAll();
+    resetDefaultModels();
     setBatchApplied(true);
     setTimeout(() => setBatchApplied(false), 3500);
   };
@@ -91,10 +88,11 @@ export default function SettingsPage() {
         }),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
       setTestResults(data.results || {});
-    } catch {
+    } catch (error) {
       setTestResults({
-        openRouter: { valid: false, message: 'تور ئۇلىنىشى مەغلۇپ بولدى' },
+        openRouter: { valid: false, message: error instanceof Error ? error.message : 'تور ئۇلىنىشى مەغلۇپ بولدى' },
       });
     } finally {
       setTestingKeys(false);
@@ -106,41 +104,9 @@ export default function SettingsPage() {
     setOpenRouterApiKey(localOpenRouterKey.trim());
     setGeminiApiKey(localGeminiKey.trim());
     
-    // Explicitly re-persist selected models and custom models to localStorage
-    try {
-      localStorage.setItem('app_selected_models', JSON.stringify(selectedModels));
-      localStorage.setItem('app_custom_models', JSON.stringify(customModels));
-      localStorage.setItem('app_model_version', '3.8-expanded');
-    } catch (err) {
-      console.error(err);
-    }
-
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3500);
   };
-
-  if (!isAdmin) {
-    return (
-      <div className="max-w-md mx-auto my-20 p-8 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl text-center space-y-5">
-        <div className="w-14 h-14 rounded-2xl bg-rose-500/10 text-rose-500 flex items-center justify-center mx-auto border border-rose-500/20">
-          <Lock className="w-7 h-7" />
-        </div>
-        <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
-          بۇ بەت پەقەت باشقۇرغۇچىغىلا ئوچۇق
-        </h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-          سىستېما تەڭشەكلىرى ۋە API ئاچقۇچلىرىنى باشقۇرۇش پەقەت سىستېما باشقۇرغۇچىسى تەرىپىدىن ئېلىپ بېرىلىدۇ.
-        </p>
-        <Link
-          href="/"
-          className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-xs font-bold shadow-lg shadow-blue-500/20 transition"
-        >
-          <span>باش بەتكە قايتىش</span>
-          <ArrowRight className="w-3.5 h-3.5 rotate-180" />
-        </Link>
-      </div>
-    );
-  }
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 py-4">

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import {
   Sparkles,
   Image as ImageIcon,
@@ -47,7 +48,7 @@ export default function HomePage() {
       color: 'from-pink-500 to-rose-600',
       glow: 'group-hover:shadow-pink-500/15',
       borderAccent: 'from-pink-500 via-rose-500 to-orange-500',
-      badge: 'Gemini 3.8 Flash / Imaging',
+      badge: 'Gemini 3.1 Flash Image',
       category: 'vision' as ToolCategory,
     },
     {
@@ -113,7 +114,7 @@ export default function HomePage() {
       color: 'from-amber-500 to-orange-600',
       glow: 'group-hover:shadow-orange-500/15',
       borderAccent: 'from-amber-500 via-orange-500 to-red-500',
-      badge: 'Gemini 3.8 Flash Audio',
+      badge: 'Gemini 3.8 Flash TTS',
       category: 'audio' as ToolCategory,
     },
     {
@@ -192,7 +193,7 @@ export default function HomePage() {
           <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-gradient-to-r from-blue-500/10 via-indigo-500/10 to-purple-500/10 dark:from-blue-500/20 dark:via-indigo-500/20 dark:to-purple-500/20 border border-blue-500/25 text-blue-600 dark:text-blue-300 text-xs font-bold shadow-sm backdrop-blur-md">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <div className="w-5 h-5 rounded-md overflow-hidden ring-1 ring-blue-500/30 flex-shrink-0">
-              <img src="/logo.png" alt="ئاقىللار مۇنبىرى" className="w-full h-full object-cover" />
+              <Image src="/logo.png" width={20} height={20} alt="" className="w-full h-full object-cover" />
             </div>
             <span>
               {t.brandTitle} — {t.brandSubtitle}

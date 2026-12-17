@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import {
   ScanText,
   Upload,
@@ -16,6 +17,7 @@ import {
 import Link from 'next/link';
 import { useSettings } from '../../context/SettingsContext';
 import { ModelBadge } from '../../components/ModelBadge';
+import { IMAGE_ACCEPT, MAX_UPLOAD_BYTES } from '../../lib/media-limits';
 
 export default function OcrPage() {
   const { t, selectedModels, openRouterApiKey, geminiApiKey, addHistory } = useSettings();
@@ -28,14 +30,19 @@ export default function OcrPage() {
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImagePreview(reader.result as string);
-        setExtractedText(null);
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    e.target.value = '';
+    setError(null);
+    if (!IMAGE_ACCEPT.split(',').includes(file.type) || !file.size || file.size > MAX_UPLOAD_BYTES) {
+      setError('PNG، JPG ياكى WebP فورماتىدىكى 3 MB دىن كىچىك سۈرەتنى تاللاڭ.');
+      return;
     }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setImagePreview(reader.result);
+    };
+    reader.onerror = () => setError('رەسىم ھۆججىتىنى ئوقۇغىلى بولمىدى.');
+    reader.readAsDataURL(file);
   };
 
   const handleExtract = async () => {
@@ -114,16 +121,19 @@ export default function OcrPage() {
             <label className="relative flex flex-col items-center justify-center p-6 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-3xl hover:border-indigo-500 cursor-pointer bg-slate-50 dark:bg-slate-950 transition overflow-hidden min-h-[220px]">
               <input
                 type="file"
-                accept="image/*"
+                accept={IMAGE_ACCEPT}
                 onChange={handleImageUpload}
                 className="hidden"
               />
               {imagePreview ? (
                 <div className="relative w-full flex flex-col items-center justify-center space-y-2">
-                  <img
+                  <Image
+                    unoptimized
+                    width={640}
+                    height={480}
                     src={imagePreview}
                     alt="Document preview"
-                    className="max-h-64 max-w-full object-contain rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800"
+                    className="max-h-64 max-w-full w-auto h-auto object-contain rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800"
                   />
                   <span className="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold underline">
                     رەسىمنى ئالماشتۇرۇش

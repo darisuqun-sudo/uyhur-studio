@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { History, Sparkles } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
 
@@ -13,7 +14,7 @@ export const Footer: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
           <div className="w-6 h-6 rounded-lg overflow-hidden ring-1 ring-slate-200 dark:ring-slate-800 flex-shrink-0">
-            <img src="/logo.png" alt="ئاقىللار مۇنبىرى" className="w-full h-full object-cover" />
+            <Image src="/logo.png" width={24} height={24} alt="" className="w-full h-full object-cover" />
           </div>
           <span className="font-bold text-slate-800 dark:text-slate-200">
             {t.brandTitle}

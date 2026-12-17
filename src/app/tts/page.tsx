@@ -14,25 +14,38 @@ import {
 } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import { ModelBadge } from '../../components/ModelBadge';
+import { MAX_TTS_CHARS } from '../../lib/media-limits';
 
 export default function TTSPage() {
-  const { t, selectedModels, openRouterApiKey, geminiApiKey, addHistory } = useSettings();
+  const { t, language, selectedModels, geminiApiKey, addHistory } = useSettings();
 
   const [text, setText] = useState('');
   const [voiceType, setVoiceType] = useState('female');
   const [speed, setSpeed] = useState(1.0);
-  const [pitch, setPitch] = useState(1.0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [speechLanguage, setSpeechLanguage] = useState<string | null>(null);
+
+  useEffect(() => () => {
+    window.speechSynthesis?.cancel();
+  }, []);
+
+  useEffect(() => () => {
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
+  }, [audioUrl]);
 
   useEffect(() => {
-    return () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-    };
+    try {
+      const transfer = sessionStorage.getItem('aqil_transfer_speech');
+      if (!transfer) return;
+      sessionStorage.removeItem('aqil_transfer_speech');
+      const data = JSON.parse(transfer);
+      if (typeof data.text === 'string') setText(data.text.slice(0, MAX_TTS_CHARS));
+      if (typeof data.language === 'string') setSpeechLanguage(data.language);
+    } catch {}
   }, []);
 
   const sampleTexts = [
@@ -41,125 +54,69 @@ export default function TTSPage() {
     'بىلىم — ئىنسانىيەتنىڭ ئەڭ قىممەتلىك ۋە مەڭگۈلۈك بايلىقىدۇر.',
   ];
 
-  const handleSpeak = async () => {
-    if (!text.trim()) return;
+  const saveSpeechHistory = (modelUsed: string, output: string) => {
+    addHistory({
+      type: 'tts',
+      title: `ئاۋاز: ${text.slice(0, 30)}`,
+      input: { text, voiceType, speed },
+      output,
+      modelUsed,
+    });
+  };
 
+  const handleSpeak = async () => {
+    if (!text.trim() || loading) return;
     setLoading(true);
     setError(null);
-
+    setAudioUrl(null);
     try {
-      // 1. Call server API to log / optimize phonetic speech
-      await fetch('/api/tts', {
+      if (selectedModels.tts.startsWith('browser-native:')) {
+        const synth = window.speechSynthesis;
+        const baseLang = speechLanguage || (/[ئەېۇۈۆڭ]/.test(text) ? 'ug' : language);
+        const voices = synth?.getVoices().filter((voice) => voice.lang.split('-')[0] === baseLang) || [];
+        const voice = voices.find((option) => new RegExp(`\\b${voiceType}\\b`, 'i').test(option.name)) || voices[0];
+        if (!voice) throw new Error('بۇ تىلغا ماس ئاۋاز توركۆرگۈچتە ئورنىتىلمىغان. Gemini TTS مودېلىنى تاللاڭ.');
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
+        utterance.rate = speed;
+        utterance.onstart = () => setIsPlaying(true);
+        utterance.onend = () => {
+          setIsPlaying(false);
+          saveSpeechHistory('browser-native:ug-multilingual', 'توركۆرگۈچ ئاۋازى');
+        };
+        utterance.onerror = (event) => {
+          setIsPlaying(false);
+          if (!['canceled', 'interrupted'].includes(event.error)) setError('توركۆرگۈچ ئاۋازنى قويالمىدى.');
+        };
+        synth.speak(utterance);
+        return;
+      }
+
+      const response = await fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text,
-          voice: voiceType,
-          speed,
-          model: selectedModels.tts,
-          openRouterApiKey,
-          geminiApiKey,
-          apiKey: openRouterApiKey || geminiApiKey,
-        }),
+        body: JSON.stringify({ text, voice: voiceType, speed, model: selectedModels.tts, geminiApiKey }),
       });
-
-      // 2. Browser speech synthesis playback
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.rate = speed;
-        utterance.pitch = pitch;
-
-        // Find best matching voice
-        const voices = window.speechSynthesis.getVoices();
-        if (voices.length > 0) {
-          if (voiceType === 'female') {
-            const fem = voices.find((v) => v.name.toLowerCase().includes('female') || v.lang.startsWith('ug'));
-            if (fem) utterance.voice = fem;
-          } else {
-            const male = voices.find((v) => v.name.toLowerCase().includes('male'));
-            if (male) utterance.voice = male;
-          }
-        }
-
-        utterance.onstart = () => setIsPlaying(true);
-        utterance.onend = () => setIsPlaying(false);
-        utterance.onerror = () => setIsPlaying(false);
-
-        window.speechSynthesis.speak(utterance);
-
-        // Generate synthetic audio wave blob for download
-        generateAudioBlob(text);
-
-        // Save to history
-        addHistory({
-          type: 'tts',
-          title: `ئاۋاز: ${text.slice(0, 30)}...`,
-          input: { text, voiceType, speed, pitch },
-          output: 'Audio generated',
-          modelUsed: selectedModels.tts,
-        });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'ئاۋاز ھاسىللاش مەغلۇپ بولدى.');
       }
-    } catch (err: any) {
-      setError(err.message || 'خاتالىق كۆرۈلدى');
+      const audio = await response.blob();
+      if (audio.type !== 'audio/wav' || !audio.size) throw new Error('ئاۋاز ھۆججىتى ئىناۋەتسىز.');
+      setAudioUrl(URL.createObjectURL(audio));
+      saveSpeechHistory(response.headers.get('X-Audio-Model') || selectedModels.tts, 'WAV ئاۋازى ھاسىللاندى');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'ئاۋاز ھاسىللاش مەغلۇپ بولدى.');
     } finally {
       setLoading(false);
     }
   };
 
   const handleStop = () => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      setIsPlaying(false);
-    }
-  };
-
-  // Helper to create playable/downloadable mock audio waveform wav blob
-  const generateAudioBlob = (str: string) => {
-    try {
-      const sampleRate = 16000;
-      const durationSeconds = Math.max(1, Math.min(10, str.length * 0.1));
-      const totalSamples = sampleRate * durationSeconds;
-      const buffer = new ArrayBuffer(44 + totalSamples * 2);
-      const view = new DataView(buffer);
-
-      // Simple WAV Header
-      const writeString = (view: DataView, offset: number, string: string) => {
-        for (let i = 0; i < string.length; i++) {
-          view.setUint8(offset + i, string.charCodeAt(i));
-        }
-      };
-
-      writeString(view, 0, 'RIFF');
-      view.setUint32(4, 36 + totalSamples * 2, true);
-      writeString(view, 8, 'WAVE');
-      writeString(view, 12, 'fmt ');
-      view.setUint32(16, 16, true);
-      view.setUint16(20, 1, true); // PCM
-      view.setUint16(22, 1, true); // mono
-      view.setUint32(24, sampleRate, true);
-      view.setUint32(28, sampleRate * 2, true);
-      view.setUint16(32, 2, true);
-      view.setUint16(34, 16, true);
-      writeString(view, 36, 'data');
-      view.setUint32(40, totalSamples * 2, true);
-
-      // Synthesize soft pleasant chime tone
-      for (let i = 0; i < totalSamples; i++) {
-        const t = i / sampleRate;
-        const sample = Math.sin(2 * Math.PI * 440 * t) * 0.3 * Math.exp(-t / 3);
-        view.setInt16(44 + i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
-      }
-
-      const blob = new Blob([buffer], { type: 'audio/wav' });
-      if (audioUrl) {
-        URL.revokeObjectURL(audioUrl);
-      }
-      const url = URL.createObjectURL(blob);
-      setAudioUrl(url);
-    } catch (e) {
-      console.warn('Audio blob synthesis:', e);
-    }
+    audioRef.current?.pause();
+    window.speechSynthesis?.cancel();
+    setIsPlaying(false);
   };
 
   return (
@@ -189,6 +146,7 @@ export default function TTSPage() {
             <textarea
               rows={6}
               value={text}
+              maxLength={MAX_TTS_CHARS}
               onChange={(e) => setText(e.target.value)}
               placeholder={t.ttsPlaceholder}
               className="w-full p-4 text-sm rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:ring-2 focus:ring-amber-500 outline-none leading-relaxed resize-none"
@@ -291,7 +249,7 @@ export default function TTSPage() {
 
             {audioUrl && (
               <div className="space-y-2 pt-2">
-                <audio controls src={audioUrl} className="w-full h-10 rounded-xl" />
+                <audio ref={audioRef} controls autoPlay src={audioUrl} onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} onEnded={() => setIsPlaying(false)} className="w-full h-10 rounded-xl" />
                 <a
                   href={audioUrl}
                   download="voice-reading.wav"

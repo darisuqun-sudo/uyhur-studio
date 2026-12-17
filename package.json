@@ -6,27 +6,33 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "eslint src"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",
     "clsx": "^2.1.1",
+    "edge-tts-universal": "^1.4.0",
     "lucide-react": "^1.16.0",
-    "next": "^15.1.0",
+    "next": "^15.5.29",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "tailwind-merge": "^3.0.2"
   },
   "devDependencies": {
+    "@eslint/eslintrc": "^3.3.7",
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
     "autoprefixer": "^10.4.20",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^15.5.29",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.2"
   },
-  "optionalDependencies": {
-    "@next/swc-win32-x64-msvc": "^15.1.0"
+  "overrides": {
+    "next": {
+      "postcss": "8.5.34"
+    }
   }
 }

@@ -42,14 +42,14 @@ export const AuthModal: React.FC = () => {
     setSuccessMsg(null);
 
     const cleanEmail = email.trim().toLowerCase();
-    const cleanPass = password.trim();
+    const cleanPass = password;
 
     if (!cleanEmail) {
       setErrorMsg('ئېلخەت ئادرېسى كىرگۈزۈلمىدى.');
       return;
     }
 
-    if (isReservedAdminIdentifier(cleanEmail) || isReservedAdminIdentifier(username)) {
+    if (isReservedAdminIdentifier(cleanEmail) || (authModalTab === 'register' && isReservedAdminIdentifier(username))) {
       setErrorMsg(
         'بۇ كۆزنەك پەقەت زىيارەتچى ئەزالارنىڭ تىزىملىتىپ كىرىشى ئۈچۈنلا ئىشلىتىلىدۇ. باشقۇرغۇچى بۇ يەردىن كىرمەيدۇ.'
       );
@@ -88,7 +88,7 @@ export const AuthModal: React.FC = () => {
         setErrorMsg(res.error || 'تىزىملىتىش مەغلۇپ بولدى.');
       } else {
         setPassword('');
-        setSuccessMsg('تىزىملىتىش مۇۋەپپەقىيەتلىك بولدى! خۇش كەپسىز.');
+        setSuccessMsg(res.needsConfirmation ? 'ھېساباتنى قوزغىتىش ئۈچۈن ئېلخەتتىكى جەزملەشتۈرۈش ئۇلانمىسىنى ئېچىڭ.' : 'تىزىملىتىش مۇۋەپپەقىيەتلىك بولدى!');
       }
     }
   };
@@ -164,17 +164,17 @@ export const AuthModal: React.FC = () => {
       tr: 'Ziyaretçi Hesabı Oluştur',
     },
     secureHint: {
-      ug: 'SHA-256 شىفىرلىق قوغداش · پەقەت زىيارەتچى ئەزالار ئۈچۈن',
-      en: 'SHA-256 Protected · Visitor Members Only',
-      ar: 'محمي بتشفير SHA-256 · للزوار فقط',
-      tr: 'SHA-256 Korumalı · Sadece Ziyaretçiler İçin',
+      ug: 'ھېساباتنى Supabase ئارقىلىق قوغدايمىز.',
+      en: 'Accounts are managed by Supabase.',
+      ar: 'تُدار الحسابات عبر Supabase.',
+      tr: 'Hesaplar Supabase ile yönetilir.',
     },
   };
   const l = (key: keyof typeof labels) => labels[key][language] || labels[key].ug;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <div role="dialog" aria-modal="true" aria-label={l(authModalTab === 'login' ? 'loginTitle' : 'registerTitle')} className="relative w-full max-w-md max-h-[calc(100dvh-2rem)] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-y-auto">
         {/* Top Gradient Accent */}
         <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-600 via-indigo-500 to-cyan-500" />
 

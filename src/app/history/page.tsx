@@ -1,5 +1,7 @@
 'use client';
 
+import Image from 'next/image';
+
 import React, { useState } from 'react';
 import {
   History as HistoryIcon,
@@ -208,11 +210,16 @@ export default function HistoryPage() {
                 {/* Content preview */}
                 <div className="mt-3 text-xs text-slate-600 dark:text-slate-300">
                   {item.type === 'image' && typeof item.output === 'string' && (
-                    <img
-                      src={item.output}
-                      alt={item.title}
-                      className="w-full h-44 object-cover rounded-xl mt-1 border border-slate-200 dark:border-slate-800"
-                    />
+                    /^(?:data:image\/(?:jpeg|png|webp);base64,|https:\/\/)/i.test(item.output) ? (
+                      <Image
+                        unoptimized
+                        width={400}
+                        height={176}
+                        src={item.output}
+                        alt={item.title}
+                        className="w-full h-44 object-cover rounded-xl mt-1 border border-slate-200 dark:border-slate-800"
+                      />
+                    ) : <p className="line-clamp-4 whitespace-pre-wrap">{item.output}</p>
                   )}
 
                   {(item.type === 'translate' ||
