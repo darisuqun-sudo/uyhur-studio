@@ -23,16 +23,23 @@ function stripEmojis(text: string): string {
   return text.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').replace(/\s{2,}/g, ' ').trim();
 }
 
+function truncateAtWord(text: string, maxLen: number): string {
+  if (text.length <= maxLen) return text;
+  const sliced = text.slice(0, maxLen);
+  const lastSpace = sliced.lastIndexOf(' ');
+  return (lastSpace > maxLen * 0.5 ? sliced.slice(0, lastSpace) : sliced).trim();
+}
+
 function fallbackExtract(raw: string, productNameHint?: string): ExtractedCopy {
   const lines = stripEmojis(raw)
     .split(/\r?\n|[。.!؟]+/)
     .map((line) => line.replace(/^[-•*·:\s]+/, '').trim())
     .filter((line) => line.length >= 3);
 
-  const productName = (stripEmojis(productNameHint || '') || lines[0] || 'تەبىئىي ئۇيغۇر دورىسى').slice(0, 48);
+  const productName = truncateAtWord(stripEmojis(productNameHint || '') || lines[0] || 'تەبىئىي ئۇيغۇر دورىسى', 48);
   const rest = productNameHint?.trim() ? lines : lines.slice(1);
-  const highlights = rest.slice(0, 3).map((item) => item.slice(0, 75));
-  const usageNote = rest.slice(3, 5).join('، ').slice(0, 140) || 'تەبىئىي ئۆسۈملۈك جەۋھىرىدىن تەييارلانغان سۈپەتلىك مەھسۇلات.';
+  const highlights = rest.slice(0, 3).map((item) => truncateAtWord(item, 72));
+  const usageNote = truncateAtWord(rest.slice(3, 5).join('، '), 140) || 'تەبىئىي ئۆسۈملۈك جەۋھىرىدىن تەييارلانغان سۈپەتلىك مەھسۇلات.';
 
   return {
     productName,

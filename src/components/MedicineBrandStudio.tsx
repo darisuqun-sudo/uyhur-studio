@@ -673,7 +673,6 @@ export function MedicineBrandStudio() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           rawDescription,
-          productName,
           openRouterApiKey,
           geminiApiKey,
         }),
