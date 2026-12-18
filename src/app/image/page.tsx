@@ -26,6 +26,30 @@ interface GeneratedItem {
   model: string;
 }
 
+function createThumbnailDataUrl(dataUrl: string, maxSize = 360): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, maxSize / Math.max(img.width || maxSize, img.height || maxSize));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return resolve('');
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.72));
+      } catch {
+        resolve('');
+      }
+    };
+    img.onerror = () => resolve('');
+    img.src = dataUrl;
+  });
+}
+
 const PROMPT_TEMPLATES = [
   {
     label: 'تەبىئەت مەنزىرىسى',
@@ -145,11 +169,12 @@ export default function ImageStudioPage() {
         ...prev.slice(0, 3),
       ]);
 
+      const thumbnailUrl = await createThumbnailDataUrl(data.imageUrl);
       addHistory({
         type: 'image',
         title: prompt.slice(0, 40) + (prompt.length > 40 ? '...' : ''),
-        input: { prompt, aspectRatio, style, imageSize },
-        output: data.enhancedPrompt,
+        input: { prompt, aspectRatio, style, imageSize, enhancedPrompt: data.enhancedPrompt },
+        output: thumbnailUrl || data.enhancedPrompt,
         modelUsed: data.model,
       });
     } catch (err: unknown) {

@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { resolveGeminiDirectModel } from '@/lib/api-helpers';
 import { ApiError, apiErrorResponse, checkProviderResponse, choiceField, noProviderKey, providerFetch, readAIOptions, readJson, requireRateLimit, textField } from '@/lib/api-request';
 import { MAX_TTS_CHARS } from '@/lib/media-limits';
 
@@ -21,13 +22,14 @@ export async function POST(req: NextRequest) {
     if (typeof speed !== 'number' || !Number.isFinite(speed) || speed < 0.5 || speed > 2) {
       throw new ApiError(400, 'ئاۋاز سۈرئىتى 0.5 دىن 2 گىچە بولۇشى كېرەك.');
     }
-    const model = 'gemini-3.8-flash-tts';
-    const { geminiApiKey } = readAIOptions(req, body, `gemini-direct:${model}`);
-    if (!geminiApiKey) noProviderKey('Gemini');
+    const defaultModel = 'gemini-3.8-flash-tts';
+    const options = readAIOptions(req, body, `gemini-direct:${defaultModel}`);
+    const model = resolveGeminiDirectModel(options.model);
+    if (!options.geminiApiKey) noProviderKey('Gemini');
 
     const response = await providerFetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiApiKey },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': options.geminiApiKey },
       body: JSON.stringify({
         model,
         store: false,

@@ -3,12 +3,19 @@ import { ModelOption, FeatureCategory } from '../types';
 function geminiGeneralModels(category: FeatureCategory): ModelOption[] {
   return [
     {
-      id: 'gemini-direct:gemini-4-hydrogen',
-      name: 'Gemini 4 Hydrogen (AI Studio - ئەڭ يېڭى تەۋسىيە)',
+      id: 'gemini-direct:gemini-3.5-flash-lite',
+      name: 'Gemini 3.5 Flash Lite (AI Studio - ئەڭ تېز تەۋسىيە)',
       provider: 'gemini',
       category: [category],
-      description: 'Google AI Studio نىڭ يۇقىرى سۈرئەتلىك ۋە ئەقىللىق ئەڭ يېڭى Gemini 4 مودېلى',
+      description: 'ھەقسىز پىلاندا ئىنتايىن تېز ۋە مۇقىم ئىشلەيدىغان يېڭى Gemini مودېلى',
       recommended: true,
+    },
+    {
+      id: 'gemini-direct:gemini-4-hydrogen',
+      name: 'Gemini 4 Hydrogen (AI Studio)',
+      provider: 'gemini',
+      category: [category],
+      description: 'Google AI Studio نىڭ يۇقىرى ئەقىللىق Gemini 4 مودېلى',
     },
     {
       id: 'gemini-direct:gemini-4-neon',
@@ -37,13 +44,6 @@ function geminiGeneralModels(category: FeatureCategory): ModelOption[] {
       provider: 'gemini',
       category: [category],
       description: 'مۇرەككەپ تەھلىل ۋە كۆپ تىللىق تەرجىمە ئۈچۈن مۇقىم Pro مودېلى',
-    },
-    {
-      id: 'gemini-direct:gemini-3.5-flash-lite',
-      name: 'Gemini 3.5 Flash Lite (AI Studio - تېز)',
-      provider: 'gemini',
-      category: [category],
-      description: 'ئىنتايىن تېز ۋە ھەقسىز پىلاندا مۇقىم ئىشلەيدىغان يېنىك مودېل',
     },
   ];
 }
@@ -296,13 +296,13 @@ export const DEFAULT_MODELS: Record<FeatureCategory, ModelOption[]> = {
 };
 
 export const DEFAULT_SELECTED_MODELS: Record<FeatureCategory, string> = {
-  chat: 'gemini-direct:gemini-4-hydrogen',
-  translate: 'gemini-direct:gemini-4-hydrogen',
+  chat: 'gemini-direct:gemini-3.5-flash-lite',
+  translate: 'gemini-direct:gemini-3.5-flash-lite',
   image: 'pollinations:flux',
   tts: 'gemini-direct:gemini-3.8-flash-tts',
-  video: 'gemini-direct:gemini-4-hydrogen',
-  ocr: 'gemini-direct:gemini-4-hydrogen',
-  writer: 'gemini-direct:gemini-4-hydrogen',
-  stt: 'gemini-direct:gemini-4-hydrogen',
-  marketing: 'gemini-direct:gemini-4-hydrogen',
+  video: 'gemini-direct:gemini-3.5-flash-lite',
+  ocr: 'gemini-direct:gemini-3.5-flash-lite',
+  writer: 'gemini-direct:gemini-3.5-flash-lite',
+  stt: 'gemini-direct:gemini-3.5-flash-lite',
+  marketing: 'gemini-direct:gemini-3.5-flash-lite',
 };

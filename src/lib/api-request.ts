@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isRequestAdminAuthenticated } from './admin-auth';
 import { apiRateLimiter, getClientIp } from './rate-limit';
 
-export const DEFAULT_TEXT_MODEL = 'google/gemini-3.8-flash';
+export const DEFAULT_TEXT_MODEL = 'google/gemini-3.5-flash-lite';
 export const MEDIA_REQUEST_BYTES = 4 * 1024 * 1024 + 32 * 1024;
 const MAX_TEXT_REQUEST_BYTES = 256 * 1024;
 
@@ -100,7 +100,7 @@ export function readAIOptions(req: NextRequest, body: Record<string, unknown>, d
     (isAdmin || process.env.ALLOW_PUBLIC_AI === 'true');
   if (useServerKeys) {
     return {
-      model: isAdmin ? model : defaultModel,
+      model: isAdmin || model.startsWith('pollinations:') ? model : defaultModel,
       openRouterApiKey: process.env.OPENROUTER_API_KEY?.trim() || '',
       geminiApiKey: process.env.GEMINI_API_KEY?.trim() || '',
     };

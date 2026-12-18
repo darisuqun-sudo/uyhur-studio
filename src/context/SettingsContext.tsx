@@ -91,9 +91,14 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             defaults[category] = stored[category];
           }
         }
-        if (defaults.image === 'google/gemini-3.8-flash') defaults.image = DEFAULT_SELECTED_MODELS.image;
+        if (defaults.image === 'google/gemini-3.8-flash' || defaults.image === 'google/gemini-3.1-flash-image') defaults.image = DEFAULT_SELECTED_MODELS.image;
         if (['google/gemini-3.8-flash', 'gemini-direct:gemini-3.8-flash'].includes(defaults.tts)) defaults.tts = DEFAULT_SELECTED_MODELS.tts;
         if (defaults.video === 'google/veo-2.0-generate-001') defaults.video = DEFAULT_SELECTED_MODELS.video;
+        for (const category of Object.keys(defaults) as FeatureCategory[]) {
+          if (defaults[category] === 'gemini-direct:gemini-2.5-flash') {
+            defaults[category] = DEFAULT_SELECTED_MODELS[category];
+          }
+        }
         setSelectedModelsState(defaults);
       }
 
