@@ -16,9 +16,11 @@ import {
   Key,
   Wand2,
   ZoomIn,
+  Stamp,
 } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import { ModelBadge } from '../../components/ModelBadge';
+import { MedicineBrandStudio } from '../../components/MedicineBrandStudio';
 import { IMAGE_ACCEPT, MAX_UPLOAD_BYTES } from '../../lib/media-limits';
 
 interface GeneratedItem {
@@ -74,6 +76,7 @@ export default function ImageStudioPage() {
   const { t, selectedModels, setModelForCategory, openRouterApiKey, geminiApiKey, addHistory, isMounted } = useSettings();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [activeStudioTab, setActiveStudioTab] = useState<'free' | 'brand'>('brand');
   const [prompt, setPrompt] = useState('');
   const [negativePrompt, setNegativePrompt] = useState('');
   const [aspectRatio, setAspectRatio] = useState('1:1');
@@ -248,7 +251,42 @@ export default function ImageStudioPage() {
 
   return (
     <div className="space-y-6">
-      <ModelBadge category="image" />
+      {/* Studio Mode Tabs */}
+      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-sm w-fit">
+        <button
+          type="button"
+          onClick={() => setActiveStudioTab('brand')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
+            activeStudioTab === 'brand'
+              ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-500/20'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }`}
+        >
+          <Stamp className="w-4 h-4" />
+          <span>ئەلھايات — دورا ماركىسى ۋە ئىلان ستۇدىيەسى</span>
+          <span className="px-1.5 py-0.5 text-[10px] rounded-md bg-amber-400/20 text-amber-200 border border-amber-300/30">
+            يېڭى
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveStudioTab('free')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
+            activeStudioTab === 'free'
+              ? 'bg-gradient-to-r from-pink-600 to-rose-600 text-white shadow-md shadow-pink-500/20'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }`}
+        >
+          <Sparkles className="w-4 h-4" />
+          <span>ئەركىن رەسىم ياساش</span>
+        </button>
+      </div>
+
+      {activeStudioTab === 'brand' ? (
+        <MedicineBrandStudio />
+      ) : (
+        <>
+          <ModelBadge category="image" />
 
       {missingApiKey && (
         <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-300">
@@ -717,6 +755,8 @@ export default function ImageStudioPage() {
             />
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );
