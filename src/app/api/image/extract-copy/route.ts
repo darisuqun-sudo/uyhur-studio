@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
         openRouterApiKey: options.openRouterApiKey,
         geminiApiKey: options.geminiApiKey,
         temperature: 0.3,
-        max_tokens: 700,
+        max_tokens: 1200,
         json: true,
         messages: [
           {
@@ -69,9 +69,10 @@ export async function POST(req: NextRequest) {
             content: `You are a professional Uyghur traditional medicine (ئۇيغۇر تىبابەتچىلىكى) packaging & ad copy editor.
 Extract and distill the user's raw medicine description into clean, persuasive, accurate Standard Uyghur (ئۇيغۇر ئەرەب يېزىقى) packaging & poster copy.
 Important rules:
-1. Keep medical claims compliant and responsible (avoid miraculous/absolute cure promises; use supportive phrases like "ياردەم بېرىدۇ", "تەڭشەشكە پايدىلىق", "تەبىئىي ئاسراش").
-2. Keep text concise so it fits beautifully on a medicine jar label and promotional poster.
-3. Return ONLY valid JSON with this exact schema:
+1. Use strictly pure Uyghur Arabic script for every Uyghur word (NEVER mix Latin letters like ö, ü, ä inside Uyghur words).
+2. Keep medical claims compliant and responsible (avoid miraculous/absolute cure promises; use supportive phrases like "ياردەم بېرىدۇ", "تەڭشەشكە پايدىلىق", "تەبىئىي ئاسراش").
+3. Keep text concise so it fits beautifully on a medicine jar label and promotional poster.
+4. Return ONLY valid JSON with this exact schema:
 {
   "productName": "Short product title in Uyghur (2-5 words)",
   "subtitle": "Short tagline in Uyghur (5-10 words)",
@@ -87,7 +88,8 @@ Important rules:
         ],
       });
 
-      const parsed = JSON.parse(result.text) as Partial<ExtractedCopy>;
+      const rawJson = result.text.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
+      const parsed = JSON.parse(rawJson) as Partial<ExtractedCopy>;
       const cleaned: ExtractedCopy = {
         productName:
           typeof parsed.productName === 'string' && parsed.productName.trim()
