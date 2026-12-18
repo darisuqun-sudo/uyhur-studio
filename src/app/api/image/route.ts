@@ -113,13 +113,15 @@ export async function POST(req: NextRequest) {
       const dims = POLLINATIONS_DIMENSIONS[aspectRatio] || POLLINATIONS_DIMENSIONS['1:1'];
       const width = imageSize === '2K' ? dims.w2 : dims.w1;
       const height = imageSize === '2K' ? dims.h2 : dims.h1;
-      const seed = Math.floor(Math.random() * 1_000_000_000);
+      const makeUrl = (seed: number) =>
+        `https://image.pollinations.ai/prompt/${encodeURIComponent(enhancedPrompt)}?model=${encodeURIComponent(
+          pollinationsModel,
+        )}&width=${width}&height=${height}&seed=${seed}&nologo=true`;
 
-      const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(enhancedPrompt)}?model=${encodeURIComponent(
-        pollinationsModel,
-      )}&width=${width}&height=${height}&seed=${seed}&nologo=true`;
-
-      const response = await providerFetch(url, { method: 'GET' }, 55_000);
+      let response = await providerFetch(makeUrl(Math.floor(Math.random() * 1_000_000_000)), { method: 'GET' }, 55_000);
+      if (!response.ok && [502, 503, 504].includes(response.status)) {
+        response = await providerFetch(makeUrl(Math.floor(Math.random() * 1_000_000_000)), { method: 'GET' }, 55_000);
+      }
       checkProviderResponse(response, 'Pollinations AI');
       const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() || 'image/jpeg';
       const arrayBuf = await response.arrayBuffer();

@@ -70,10 +70,21 @@ export default function HistoryPage() {
     }
   };
 
-  const handleCopy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+  const handleCopy = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {}
+  };
+
+  const handleDownloadImage = (dataUrl: string, id: string) => {
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `aqil-image-${id}.jpg`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
   };
 
   const handleExport = () => {
@@ -267,13 +278,25 @@ export default function HistoryPage() {
                 </span>
 
                 <div className="flex items-center gap-1.5">
+                  {item.type === 'image' && typeof item.output === 'string' && /^data:image\//i.test(item.output) && (
+                    <button
+                      onClick={() => handleDownloadImage(item.output, item.id)}
+                      className="p-1.5 hover:text-pink-500 hover:bg-pink-50 dark:hover:bg-pink-950/30 transition rounded-lg"
+                      title="رەسىمنى چۈشۈرۈش"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+
                   <button
                     onClick={() =>
                       handleCopy(
                         item.id,
-                        typeof item.output === 'string'
-                          ? item.output
-                          : JSON.stringify(item.output, null, 2)
+                        item.type === 'image' && typeof item.input?.prompt === 'string'
+                          ? item.input.prompt
+                          : typeof item.output === 'string'
+                            ? item.output
+                            : JSON.stringify(item.output, null, 2)
                       )
                     }
                     className="p-1.5 hover:text-blue-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition rounded-lg"

@@ -15,6 +15,7 @@ import {
   X,
   Key,
   Wand2,
+  ZoomIn,
 } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import { ModelBadge } from '../../components/ModelBadge';
@@ -78,13 +79,16 @@ export default function ImageStudioPage() {
   const [aspectRatio, setAspectRatio] = useState('1:1');
   const [style, setStyle] = useState('realistic');
   const [imageSize, setImageSize] = useState<'1K' | '2K'>('1K');
+  const [imageCount, setImageCount] = useState<1 | 2 | 4>(1);
   const [enhancePrompt, setEnhancePrompt] = useState(true);
   const [referenceImage, setReferenceImage] = useState<string | null>(null);
   const [referenceMimeType, setReferenceMimeType] = useState<string>('image/jpeg');
   const [loading, setLoading] = useState(false);
   const [resultImage, setResultImage] = useState<string | null>(null);
+  const [resultModel, setResultModel] = useState<string | null>(null);
   const [enhancedPrompt, setEnhancedPrompt] = useState<string | null>(null);
   const [sessionGallery, setSessionGallery] = useState<GeneratedItem[]>([]);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -129,53 +133,69 @@ export default function ImageStudioPage() {
     reader.readAsDataURL(file);
   };
 
+  const isPollinations = selectedModels.image.startsWith('pollinations:');
+
+  const requestSingleImage = async () => {
+    const res = await fetch('/api/image', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt,
+        negativePrompt: negativePrompt.trim() || undefined,
+        aspectRatio,
+        style,
+        imageSize,
+        enhancePrompt,
+        referenceImage: !isPollinations && referenceImage ? referenceImage : undefined,
+        referenceMimeType: !isPollinations && referenceImage ? referenceMimeType : undefined,
+        model: selectedModels.image,
+        openRouterApiKey,
+        geminiApiKey,
+        apiKey: geminiApiKey || openRouterApiKey,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'رەسىم ھاسىل قىلىش مەغلۇپ بولدى.');
+    }
+    return data as { imageUrl: string; enhancedPrompt: string; model: string };
+  };
+
   const runGeneration = async () => {
     if (!prompt.trim() || loading) return;
 
     setLoading(true);
     setError(null);
     setResultImage(null);
+    setResultModel(null);
     setEnhancedPrompt(null);
 
     try {
-      const res = await fetch('/api/image', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt,
-          negativePrompt: negativePrompt.trim() || undefined,
-          aspectRatio,
-          style,
-          imageSize,
-          enhancePrompt,
-          referenceImage: referenceImage || undefined,
-          referenceMimeType: referenceImage ? referenceMimeType : undefined,
-          model: selectedModels.image,
-          openRouterApiKey,
-          geminiApiKey,
-          apiKey: geminiApiKey || openRouterApiKey,
-        }),
-      });
+      const results = await Promise.allSettled(
+        Array.from({ length: imageCount }, () => requestSingleImage()),
+      );
+      const successes = results
+        .filter((r): r is PromiseFulfilledResult<{ imageUrl: string; enhancedPrompt: string; model: string }> => r.status === 'fulfilled')
+        .map((r) => r.value);
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'رەسىم ھاسىل قىلىش مەغلۇپ بولدى.');
+      if (successes.length === 0) {
+        const firstErr = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+        throw firstErr?.reason instanceof Error ? firstErr.reason : new Error('رەسىم ھاسىل قىلىش مەغلۇپ بولدى.');
       }
 
-      setResultImage(data.imageUrl);
-      setEnhancedPrompt(data.enhancedPrompt);
-      setSessionGallery((prev) => [
-        { imageUrl: data.imageUrl, enhancedPrompt: data.enhancedPrompt, model: data.model },
-        ...prev.slice(0, 3),
-      ]);
+      const primary = successes[0];
+      setResultImage(primary.imageUrl);
+      setResultModel(primary.model);
+      setEnhancedPrompt(primary.enhancedPrompt);
+      setSessionGallery((prev) => [...successes, ...prev].slice(0, 8));
 
-      const thumbnailUrl = await createThumbnailDataUrl(data.imageUrl);
+      const thumbnailUrl = await createThumbnailDataUrl(primary.imageUrl);
       addHistory({
         type: 'image',
         title: prompt.slice(0, 40) + (prompt.length > 40 ? '...' : ''),
-        input: { prompt, aspectRatio, style, imageSize, enhancedPrompt: data.enhancedPrompt },
-        output: thumbnailUrl || data.enhancedPrompt,
-        modelUsed: data.model,
+        input: { prompt, aspectRatio, style, imageSize, enhancedPrompt: primary.enhancedPrompt },
+        output: thumbnailUrl || primary.enhancedPrompt,
+        modelUsed: primary.model,
       });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'خاتالىق كۆرۈلدى');
@@ -331,7 +351,11 @@ export default function ImageStudioPage() {
                 onChange={handleReferenceUpload}
                 className="hidden"
               />
-              {referenceImage ? (
+              {isPollinations ? (
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 text-[11px] text-slate-500 dark:text-slate-400">
+                  ھەقسىز Pollinations مودېلى پەقەت تېكىستتىن رەسىم ياسايدۇ. رەسىم تەھرىرلەش ئۈچۈن ئۈستىدىن Gemini مودېلىنى تاللاڭ.
+                </div>
+              ) : referenceImage ? (
                 <div className="flex items-center gap-3 p-2.5 rounded-xl border border-pink-300 dark:border-pink-800 bg-pink-50/40 dark:bg-pink-950/20">
                   <Image
                     unoptimized
@@ -406,8 +430,8 @@ export default function ImageStudioPage() {
               </div>
             </div>
 
-            {/* Resolution & Negative Prompt */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Resolution, Count & Negative Prompt */}
+            <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   سۈزۈكلۈك دەرىجىسى
@@ -431,16 +455,37 @@ export default function ImageStudioPage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  چىقماسلىقى كېرەك مەزمۇن
+                  رەسىم سانى
                 </label>
-                <input
-                  type="text"
-                  value={negativePrompt}
-                  onChange={(e) => setNegativePrompt(e.target.value)}
-                  placeholder="مەسىلەن: تۇمان، تېكىست، لوگو..."
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:ring-2 focus:ring-pink-500 outline-none"
-                />
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([1, 2, 4] as const).map((cnt) => (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => setImageCount(cnt)}
+                      className={`py-2 rounded-xl border text-xs font-semibold transition ${
+                        imageCount === cnt
+                          ? 'border-pink-500 bg-pink-50/60 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 ring-1 ring-pink-500'
+                          : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {cnt}
+                    </button>
+                  ))}
+                </div>
               </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                چىقماسلىقى كېرەك مەزمۇن
+              </label>
+              <input
+                type="text"
+                value={negativePrompt}
+                onChange={(e) => setNegativePrompt(e.target.value)}
+                placeholder="مەسىلەن: تۇمان، تېكىست، لوگو..."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:ring-2 focus:ring-pink-500 outline-none"
+              />
             </div>
 
             {/* Submit Button */}
@@ -489,12 +534,37 @@ export default function ImageStudioPage() {
         <div className="lg:col-span-7 space-y-4">
           <div className="bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm min-h-[460px] flex flex-col justify-between">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100 dark:border-slate-800">
-              <h3 className="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2">
+              <h3 className="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2 flex-wrap">
                 <ImageIcon className="w-4 h-4 text-pink-500" />
                 <span>{t.imageResultTitle}</span>
+                {resultModel && (
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                    {resultModel} · {aspectRatio} · {imageSize}
+                  </span>
+                )}
               </h3>
               {resultImage && (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setLightboxOpen(true)}
+                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition"
+                    title="چوڭايتىپ كۆرۈش"
+                  >
+                    <ZoomIn className="w-4 h-4" />
+                  </button>
+                  {!isPollinations && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReferenceImage(resultImage);
+                        setReferenceMimeType('image/png');
+                      }}
+                      className="text-xs font-semibold px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 border border-indigo-200 dark:border-indigo-800 transition"
+                    >
+                      تەھرىرلەش
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={runGeneration}
@@ -535,18 +605,25 @@ export default function ImageStudioPage() {
                 </div>
               ) : resultImage ? (
                 <div className="max-w-full max-h-[500px] flex items-center justify-center">
-                  <Image
-                    unoptimized
-                    width={1024}
-                    height={1024}
-                    src={resultImage}
-                    alt={prompt}
-                    onError={() => {
-                      setResultImage(null);
-                      setError('ھاسىللانغان رەسىمنى ئاچقىلى بولمىدى.');
-                    }}
-                    className="rounded-xl shadow-lg object-contain max-h-[480px] max-w-full h-auto w-auto border border-slate-200 dark:border-slate-800"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => setLightboxOpen(true)}
+                    className="group relative focus:outline-none"
+                    title="چوڭايتىپ كۆرۈش"
+                  >
+                    <Image
+                      unoptimized
+                      width={1024}
+                      height={1024}
+                      src={resultImage}
+                      alt={prompt}
+                      onError={() => {
+                        setResultImage(null);
+                        setError('ھاسىللانغان رەسىمنى ئاچقىلى بولمىدى.');
+                      }}
+                      className="rounded-xl shadow-lg object-contain max-h-[480px] max-w-full h-auto w-auto border border-slate-200 dark:border-slate-800 cursor-zoom-in transition group-hover:brightness-95"
+                    />
+                  </button>
                 </div>
               ) : (
                 <div className="text-center p-8 space-y-3 text-slate-400 dark:text-slate-500 max-w-sm">
@@ -579,6 +656,7 @@ export default function ImageStudioPage() {
                       type="button"
                       onClick={() => {
                         setResultImage(item.imageUrl);
+                        setResultModel(item.model);
                         setEnhancedPrompt(item.enhancedPrompt);
                       }}
                       className={`rounded-xl overflow-hidden border-2 transition ${
@@ -603,6 +681,43 @@ export default function ImageStudioPage() {
           </div>
         </div>
       </div>
+
+      {/* Fullscreen Lightbox Modal */}
+      {lightboxOpen && resultImage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setLightboxOpen(false)}
+        >
+          <div className="relative max-w-5xl max-h-[90vh] flex flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2 self-end">
+              <button
+                type="button"
+                onClick={handleDownload}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-pink-600 hover:bg-pink-700 text-white text-xs font-semibold transition"
+              >
+                <Download className="w-4 h-4" />
+                <span>{t.downloadImage}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(false)}
+                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition"
+                title="تاقاش"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <Image
+              unoptimized
+              src={resultImage}
+              alt={prompt}
+              width={1440}
+              height={1440}
+              className="max-h-[80vh] max-w-full w-auto h-auto rounded-2xl shadow-2xl object-contain"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
