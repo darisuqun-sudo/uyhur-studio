@@ -15,6 +15,8 @@ import {
   AlertCircle,
   Phone,
   Image as ImageIcon,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
 import { IMAGE_ACCEPT, MAX_UPLOAD_BYTES } from '../lib/media-limits';
@@ -155,13 +157,14 @@ function drawCurvedUyghurText(
 
   offCtx.font = font;
   const measured = Math.ceil(offCtx.measureText(text).width);
-  const scale = measured > maxWidth ? maxWidth / measured : 1;
+  const safeMaxW = maxWidth * 0.86;
+  const scale = measured > safeMaxW ? safeMaxW / measured : 1;
   const fontSizeMatch = /(\d+(?:\.\d+)?)px/.exec(font);
   const basePx = fontSizeMatch ? parseFloat(fontSizeMatch[1]) : 48;
-  const adjustedFont = scale < 1 ? font.replace(/(\d+(?:\.\d+)?)px/, `${Math.max(22, Math.floor(basePx * scale))}px`) : font;
+  const adjustedFont = scale < 1 ? font.replace(/(\d+(?:\.\d+)?)px/, `${Math.max(20, Math.floor(basePx * scale))}px`) : font;
 
   offCtx.font = adjustedFont;
-  const w = Math.min(maxWidth, Math.ceil(offCtx.measureText(text).width) + 40);
+  const w = Math.min(maxWidth, Math.ceil(offCtx.measureText(text).width) + 48);
   const h = Math.ceil(basePx * 2.2);
   off.width = w;
   off.height = h;
@@ -484,8 +487,78 @@ function drawProceduralJar(
   ctx.restore();
 }
 
+function drawBotanicalBackdrop(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  palette: (typeof THEME_PALETTES)[LabelTheme],
+) {
+  const grad = ctx.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, '#F7F2E4');
+  grad.addColorStop(0.5, '#EDE4CE');
+  grad.addColorStop(1, '#DDD2B7');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Soft warm spotlight behind product
+  const glow = ctx.createRadialGradient(w * 0.5, h * 0.44, 40, w * 0.5, h * 0.44, w * 0.52);
+  glow.addColorStop(0, 'rgba(255, 253, 244, 0.96)');
+  glow.addColorStop(1, 'rgba(255, 253, 244, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle decorative botanical leaves & herbal sprigs around sides
+  ctx.save();
+  const drawBotanicalSprig = (bx: number, by: number, angle: number, scale: number, alpha: number) => {
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(angle);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = palette.secondary;
+    ctx.strokeStyle = palette.primary;
+    ctx.lineWidth = 2;
+
+    // Stem
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(30, -80, 10, -190);
+    ctx.stroke();
+
+    // Paired herbal leaves
+    const leafPositions = [
+      { x: 14, y: -40, a: -0.7, s: 1.0 },
+      { x: 16, y: -45, a: 0.7, s: 0.95 },
+      { x: 22, y: -85, a: -0.65, s: 0.9 },
+      { x: 22, y: -90, a: 0.65, s: 0.85 },
+      { x: 18, y: -135, a: -0.6, s: 0.75 },
+      { x: 18, y: -140, a: 0.6, s: 0.72 },
+      { x: 10, y: -185, a: 0, s: 0.7 },
+    ];
+    for (const lf of leafPositions) {
+      ctx.save();
+      ctx.translate(lf.x, lf.y);
+      ctx.rotate(lf.a);
+      ctx.scale(lf.s, lf.s);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(22, -26, 0, -56);
+      ctx.quadraticCurveTo(-22, -26, 0, 0);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  };
+
+  drawBotanicalSprig(w * 0.08, h * 0.68, 0.35, 1.35, 0.16);
+  drawBotanicalSprig(w * 0.92, h * 0.68, -0.35, 1.35, 0.16);
+  drawBotanicalSprig(w * 0.14, h * 0.38, 0.55, 0.9, 0.12);
+  drawBotanicalSprig(w * 0.86, h * 0.38, -0.55, 0.9, 0.12);
+  ctx.restore();
+}
+
 export function MedicineBrandStudio() {
-  const { openRouterApiKey, geminiApiKey, selectedModels, addHistory } = useSettings();
+  const { openRouterApiKey, geminiApiKey, addHistory } = useSettings();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const productPhotoInputRef = useRef<HTMLInputElement>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -509,8 +582,10 @@ export function MedicineBrandStudio() {
   // Uploaded product photo + label placement
   const [productPhotoSrc, setProductPhotoSrc] = useState<string | null>(null);
   const [aiBgSrc, setAiBgSrc] = useState<string | null>(null);
-  const [labelYPercent, setLabelYPercent] = useState(56);
-  const [labelScalePercent, setLabelScalePercent] = useState(86);
+  const [stampOnPhoto, setStampOnPhoto] = useState(true);
+  const [labelYPercent, setLabelYPercent] = useState(58);
+  const [labelScalePercent, setLabelScalePercent] = useState(56);
+  const [copiedChatGptPrompt, setCopiedChatGptPrompt] = useState(false);
 
   // Medicine copy
   const [rawDescription, setRawDescription] = useState(SAMPLE_RAW_COPY);
@@ -599,7 +674,6 @@ export function MedicineBrandStudio() {
         body: JSON.stringify({
           rawDescription,
           productName,
-          model: selectedModels.writer,
           openRouterApiKey,
           geminiApiKey,
         }),
@@ -639,11 +713,22 @@ export function MedicineBrandStudio() {
       if (!res.ok) throw new Error(data.error || 'ئارقا كۆرۈنۈش ياساش مەغلۇپ بولدى.');
       setAiBgSrc(data.imageUrl);
       setPosterBgType('ai-bg');
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'ئارقا كۆرۈنۈش ياساش مەغلۇپ بولدى.');
+    } catch {
+      setPosterBgType('botanical-studio');
+      setError('ھەقسىز AI ئارقا كۆرۈنۈش مۇلازىمىتى ۋاقىتلىق ئالدىراش، شۇڭا تەييار گىياھ ستۇدىيەسى ئىشلىتىلدى. ياكى ChatGPT Plus بىلەن رەسىم ياساپ يۈكلىسىڭىزمۇ بولىدۇ.');
     } finally {
       setGeneratingBg(false);
     }
+  };
+
+  const chatGptHelperPrompt = `Take this medicine jar photo (or create a luxury studio product photo of an apothecary jar for "${productName}"). Place it on a clean warm wooden table surrounded by subtle fresh chamomile flowers, green herbal leaves, and soft natural golden sunlight. Keep the front center of the jar completely clean and blank (no text, no words, no letters, no watermark) so I can overlay my own Uyghur label.`;
+
+  const copyChatGptHelperPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(chatGptHelperPrompt);
+      setCopiedChatGptPrompt(true);
+      setTimeout(() => setCopiedChatGptPrompt(false), 2500);
+    } catch {}
   };
 
   const renderCanvas = useCallback(async () => {
@@ -724,9 +809,9 @@ export function MedicineBrandStudio() {
       }
 
       // Product Title (curved or straight)
-      const titleFontSize = Math.round(lw * 0.115);
+      const titleFontSize = Math.round(lw * 0.11);
       const titleFont = `700 ${titleFontSize}px "UKIJ Ekran", "Noto Naskh Arabic", sans-serif`;
-      const titleY = ly - lh * 0.23;
+      const titleY = ly - lh * 0.27;
 
       if (curvedTitle) {
         drawCurvedUyghurText(
@@ -736,8 +821,8 @@ export function MedicineBrandStudio() {
           titleY,
           titleFont,
           palette.primary,
-          lw * 0.88,
-          -Math.round(lh * 0.08),
+          lw * 0.84,
+          -Math.round(lh * 0.06),
           'rgba(197, 155, 67, 0.45)',
         );
       } else {
@@ -747,31 +832,31 @@ export function MedicineBrandStudio() {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = palette.primary;
-        ctx.fillText(productName, lx, titleY, lw * 0.88);
+        ctx.fillText(productName, lx, titleY, lw * 0.84);
         ctx.restore();
       }
 
       // Circular Alhayat Logo
-      const logoR = Math.min(lw * 0.16, lh * 0.24);
-      const logoY = ly + lh * 0.03;
+      const logoR = Math.min(lw * 0.135, lh * 0.205);
+      const logoY = ly + lh * 0.01;
       if (logoImg) {
         drawCircularLogo(ctx, logoImg, lx, logoY, logoR, palette.gold);
       }
 
       // Brand Name Line
       ctx.save();
-      ctx.font = `700 ${Math.round(lw * 0.056)}px "UKIJ Ekran", "Noto Naskh Arabic", sans-serif`;
+      ctx.font = `700 ${Math.round(lw * 0.052)}px "UKIJ Ekran", "Noto Naskh Arabic", sans-serif`;
       ctx.direction = 'rtl';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = palette.textDark;
-      ctx.fillText(brandName, lx, ly + lh * 0.32, lw * 0.88);
+      ctx.fillText(brandName, lx, ly + lh * 0.29, lw * 0.84);
 
       // Subtitle
       if (subtitle.trim()) {
-        ctx.font = `400 ${Math.round(lw * 0.038)}px "UKIJ Ekran", "Noto Naskh Arabic", sans-serif`;
+        ctx.font = `400 ${Math.round(lw * 0.036)}px "UKIJ Ekran", "Noto Naskh Arabic", sans-serif`;
         ctx.fillStyle = palette.secondary;
-        ctx.fillText(subtitle, lx, ly + lh * 0.41, lw * 0.86);
+        ctx.fillText(subtitle, lx, ly + lh * 0.40, lw * 0.82);
       }
       ctx.restore();
 
@@ -825,8 +910,8 @@ export function MedicineBrandStudio() {
 
         // Composite curved sticker onto user's uploaded jar
         const scale = labelScalePercent / 100;
-        const labelW = dw * 0.74 * scale;
-        const labelH = Math.min(dh * 0.48, labelW * 0.62);
+        const labelW = Math.min(dw * 0.88, dw * scale);
+        const labelH = Math.min(dh * 0.44, labelW * 0.64);
         const labelY = dy + (dh * labelYPercent) / 100;
         drawStickerOnJar(w / 2, labelY, labelW, labelH, true);
       } else {
@@ -893,20 +978,7 @@ export function MedicineBrandStudio() {
         const dh = productImg.height * scale;
         ctx.drawImage(productImg, (w - dw) / 2, (h - dh) / 2, dw, dh);
       } else {
-        // Rich botanical studio gradient
-        const grad = ctx.createLinearGradient(0, 0, w, h);
-        grad.addColorStop(0, '#F6F1E3');
-        grad.addColorStop(0.45, '#EAE2CE');
-        grad.addColorStop(1, '#D7CEB6');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, w, h);
-
-        // Soft warm radial spotlight behind product
-        const glow = ctx.createRadialGradient(w * 0.5, h * 0.44, 40, w * 0.5, h * 0.44, w * 0.48);
-        glow.addColorStop(0, 'rgba(255, 252, 240, 0.95)');
-        glow.addColorStop(1, 'rgba(255, 252, 240, 0)');
-        ctx.fillStyle = glow;
-        ctx.fillRect(0, 0, w, h);
+        drawBotanicalBackdrop(ctx, w, h, palette);
       }
 
       // Top light gradient for crisp header legibility
@@ -920,8 +992,8 @@ export function MedicineBrandStudio() {
       // Center Product Jar if not full-bleed photo
       if (posterBgType !== 'custom-photo') {
         if (productImg) {
-          const maxImgW = w * 0.58;
-          const maxImgH = h * 0.36;
+          const maxImgW = w * 0.72;
+          const maxImgH = h * 0.41;
           const aspect = productImg.width / productImg.height;
           let dw = maxImgW;
           let dh = dw / aspect;
@@ -930,13 +1002,13 @@ export function MedicineBrandStudio() {
             dw = dh * aspect;
           }
           const dx = (w - dw) / 2;
-          const dy = h * 0.25 + (maxImgH - dh) / 2;
+          const dy = h * 0.235 + (maxImgH - dh) / 2;
 
           ctx.save();
-          ctx.shadowColor = 'rgba(0,0,0,0.32)';
+          ctx.shadowColor = 'rgba(0,0,0,0.3)';
           ctx.shadowBlur = 32;
           ctx.shadowOffsetY = 12;
-          drawRoundedRect(ctx, dx, dy, dw, dh, 24);
+          drawRoundedRect(ctx, dx, dy, dw, dh, 26);
           ctx.fillStyle = '#FFFFFF';
           ctx.fill();
           ctx.shadowBlur = 0;
@@ -944,11 +1016,20 @@ export function MedicineBrandStudio() {
           ctx.drawImage(productImg, dx, dy, dw, dh);
           ctx.restore();
 
-          // Label sticker on center jar
-          const scale = labelScalePercent / 100;
-          const lw = dw * 0.78 * scale;
-          const lh = Math.min(dh * 0.5, lw * 0.62);
-          drawStickerOnJar(w / 2, dy + (dh * labelYPercent) / 100, lw, lh, true);
+          ctx.save();
+          ctx.strokeStyle = palette.gold;
+          ctx.lineWidth = 2.5;
+          drawRoundedRect(ctx, dx, dy, dw, dh, 26);
+          ctx.stroke();
+          ctx.restore();
+
+          // Label sticker on center jar (when enabled)
+          if (stampOnPhoto) {
+            const scale = labelScalePercent / 100;
+            const lw = Math.min(dw * 0.88, dw * scale);
+            const lh = Math.min(dh * 0.45, lw * 0.64);
+            drawStickerOnJar(w / 2, dy + (dh * labelYPercent) / 100, lw, lh, true);
+          }
         } else {
           const jarW = w * 0.54;
           const jarH = jarW * 0.78;
@@ -1022,9 +1103,10 @@ export function MedicineBrandStudio() {
       }
 
       // Bottom Frosted Description Card (Crisp RTL Uyghur Copy)
+      const cleanLine = (s: string) => s.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').replace(/\s{2,}/g, ' ').trim();
       const bullets = highlightsText
         .split(/\r?\n/)
-        .map((line) => line.replace(/^[-•*·\s]+/, '').trim())
+        .map((line) => cleanLine(line.replace(/^[-•*·\s]+/, '')))
         .filter(Boolean)
         .slice(0, 4);
 
@@ -1090,7 +1172,7 @@ export function MedicineBrandStudio() {
 
         ctx.font = `400 ${Math.round(w * 0.022)}px "UKIJ Ekran", "Noto Naskh Arabic", sans-serif`;
         ctx.fillStyle = '#E2F1E8';
-        const noteLines = wrapTextLines(ctx, usageNote, textMaxW);
+        const noteLines = wrapTextLines(ctx, cleanLine(usageNote), textMaxW);
         for (const line of noteLines.slice(0, 2)) {
           if (cursorY + lineStep > cardY + cardH - 14) break;
           ctx.fillText(line, textRightX, cursorY);
@@ -1121,6 +1203,7 @@ export function MedicineBrandStudio() {
     ratio,
     showOrnaments,
     showPhone,
+    stampOnPhoto,
     studioMode,
     subtitle,
     usageNote,
@@ -1501,40 +1584,68 @@ export function MedicineBrandStudio() {
                   </>
                 )}
               </button>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-600 dark:text-slate-300">
+                  ChatGPT Plus تا قۇتا/گىياھ رەسىمى ياساپ مۇشۇ يەرگە يۈكلىمەكچىمۇ؟
+                </span>
+                <button
+                  type="button"
+                  onClick={copyChatGptHelperPrompt}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap"
+                >
+                  {copiedChatGptPrompt ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                  <span>{copiedChatGptPrompt ? 'كۆچۈرۈلدى' : 'بۇيرۇقنى كۆچۈرۈش'}</span>
+                </button>
+              </div>
             </div>
           )}
 
           {/* Label position sliders when real product photo is used */}
           {productPhotoSrc && (containerType === 'custom-photo' || (studioMode === 'poster' && posterBgType !== 'custom-photo')) && (
-            <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-              <div>
-                <div className="flex justify-between text-[11px] text-slate-600 dark:text-slate-300 mb-1">
-                  <span>ماركا ئېگىزلىكى</span>
-                  <span>{labelYPercent}%</span>
+            <div className="space-y-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              {studioMode === 'poster' && (
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={stampOnPhoto}
+                    onChange={(e) => setStampOnPhoto(e.target.checked)}
+                    className="accent-emerald-600"
+                  />
+                  <span>رەسىمدىكى قۇتا يۈزىگە ماركا چاپلاش</span>
+                </label>
+              )}
+              {(studioMode === 'label' || stampOnPhoto) && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <div className="flex justify-between text-[11px] text-slate-600 dark:text-slate-300 mb-1">
+                      <span>ماركا ئېگىزلىكى</span>
+                      <span>{labelYPercent}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={25}
+                      max={80}
+                      value={labelYPercent}
+                      onChange={(e) => setLabelYPercent(Number(e.target.value))}
+                      className="w-full accent-emerald-600"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-[11px] text-slate-600 dark:text-slate-300 mb-1">
+                      <span>ماركا كەڭلىكى</span>
+                      <span>{labelScalePercent}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={35}
+                      max={95}
+                      value={labelScalePercent}
+                      onChange={(e) => setLabelScalePercent(Number(e.target.value))}
+                      className="w-full accent-emerald-600"
+                    />
+                  </div>
                 </div>
-                <input
-                  type="range"
-                  min={25}
-                  max={80}
-                  value={labelYPercent}
-                  onChange={(e) => setLabelYPercent(Number(e.target.value))}
-                  className="w-full accent-emerald-600"
-                />
-              </div>
-              <div>
-                <div className="flex justify-between text-[11px] text-slate-600 dark:text-slate-300 mb-1">
-                  <span>ماركا چوڭلۇقى</span>
-                  <span>{labelScalePercent}%</span>
-                </div>
-                <input
-                  type="range"
-                  min={55}
-                  max={115}
-                  value={labelScalePercent}
-                  onChange={(e) => setLabelScalePercent(Number(e.target.value))}
-                  className="w-full accent-emerald-600"
-                />
-              </div>
+              )}
             </div>
           )}
 
