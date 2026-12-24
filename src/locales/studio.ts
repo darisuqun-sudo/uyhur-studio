@@ -1,6 +1,7 @@
 import type { Language } from '../types';
 
 export interface StudioTranslations {
+  freeImageTab: string;
   title: string;
   subtitle: string;
   saveDraft: string;
@@ -113,6 +114,7 @@ export interface StudioTranslations {
 
 export const studioLocales: Record<Language, StudioTranslations> = {
   ug: {
+    freeImageTab: 'ئەركىن رەسىم ياساش',
     title: 'مەھسۇلات ماركىسى ۋە ئىلان ستۇدىيەسى',
     subtitle: 'قۇتا كۆرۈنۈشى، تەكشى چاپلاق ۋە تەشۋىقات پلاكاتى',
     saveDraft: 'لايىھەنى ساقلاش',
@@ -223,6 +225,7 @@ export const studioLocales: Record<Language, StudioTranslations> = {
     imageTooLarge25mb: 'تېلېفون سۈرىتى 25 MB دىن ئېشىپ كەتمەسلىكى كېرەك.',
   },
   en: {
+    freeImageTab: 'Free AI Image Generator',
     title: 'Product Brand & Ad Studio',
     subtitle: '3D Jar Mockups, Flat Labels & Promotional Posters',
     saveDraft: 'Save Draft',
@@ -333,6 +336,7 @@ export const studioLocales: Record<Language, StudioTranslations> = {
     imageTooLarge25mb: 'Phone photo must not exceed 25 MB.',
   },
   tr: {
+    freeImageTab: 'Serbest Görsel Üretimi',
     title: 'Ürün Markası ve Reklam Stüdyosu',
     subtitle: 'Kutu Görünümü, Düz Etiket ve Tanıtım Afişi',
     saveDraft: 'Taslağı Kaydet',
@@ -443,6 +447,7 @@ export const studioLocales: Record<Language, StudioTranslations> = {
     imageTooLarge25mb: 'Telefon fotoğrafı 25 MB sınırını aşmamalıdır.',
   },
   ar: {
+    freeImageTab: 'توليد صور حر بالذكاء الاصطناعي',
     title: 'استوديو العلامة التجارية والإعلانات',
     subtitle: 'مجسمات العبوات، الملصقات المسطحة وبوسترات الترويج',
     saveDraft: 'حفظ المسودة',

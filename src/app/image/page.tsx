@@ -22,6 +22,7 @@ import { useSettings } from '../../context/SettingsContext';
 import { ModelBadge } from '../../components/ModelBadge';
 import { MedicineBrandStudio } from '../../components/MedicineBrandStudio';
 import { IMAGE_ACCEPT, MAX_UPLOAD_BYTES } from '../../lib/media-limits';
+import { studioLocales } from '../../locales/studio';
 
 interface GeneratedItem {
   imageUrl: string;
@@ -75,7 +76,8 @@ const PROMPT_TEMPLATES = [
 ];
 
 export default function ImageStudioPage() {
-  const { t, selectedModels, setModelForCategory, openRouterApiKey, geminiApiKey, addHistory, isMounted } = useSettings();
+  const { t, language, selectedModels, setModelForCategory, openRouterApiKey, geminiApiKey, addHistory, isMounted } = useSettings();
+  const s = studioLocales[language];
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [activeStudioTab, setActiveStudioTab] = useState<'free' | 'brand'>('brand');
@@ -268,7 +270,7 @@ export default function ImageStudioPage() {
           }`}
         >
           <Stamp className="w-4 h-4" />
-          <span>مەھسۇلات ماركىسى ۋە ئىلان ستۇدىيەسى</span>
+          <span>{s.title}</span>
         </button>
         <button
           type="button"
@@ -280,7 +282,7 @@ export default function ImageStudioPage() {
           }`}
         >
           <Sparkles className="w-4 h-4" />
-          <span>ئەركىن رەسىم ياساش</span>
+          <span>{s.freeImageTab}</span>
         </button>
       </div>
 
