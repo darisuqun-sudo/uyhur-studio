@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import { ModelBadge } from '../../components/ModelBadge';
+import { containsNonArabicLetters, convertToUyghurArabicScript } from '../../lib/uyghur-script';
 import { writerLocales } from '../../locales/pages';
 
 const modeIcons = {
@@ -167,7 +168,16 @@ export default function WriterPage() {
             />
           </div>
 
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+            {containsNonArabicLetters(inputText) ? (
+              <button
+                type="button"
+                onClick={() => setInputText(convertToUyghurArabicScript(inputText))}
+                className="px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100 transition"
+              >
+                {language === 'ug' ? 'ئۇيغۇر ئەرەب يېزىقىغا ساپلاشتۇرۇش (تېز)' : 'Convert to Uyghur Arabic (Instant)'}
+              </button>
+            ) : <span />}
             <button
               onClick={handleProcess}
               disabled={!inputText.trim() || loading}

@@ -6,6 +6,7 @@ import { Navbar } from '../components/Navbar';
 import { Sidebar } from '../components/Sidebar';
 import { Footer } from '../components/Footer';
 import { AuthModal } from '../components/AuthModal';
+import { PwaRegister } from '../components/PwaRegister';
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://uyhur-studio.vercel.app';
 
@@ -119,6 +120,7 @@ export default function RootLayout({
               </div>
             </div>
             <AuthModal />
+            <PwaRegister />
           </SettingsProvider>
         </AuthProvider>
       </body>

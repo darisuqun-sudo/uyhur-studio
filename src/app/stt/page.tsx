@@ -13,12 +13,15 @@ import {
   Languages,
   Upload,
   Trash2,
+  Volume2,
+  PenTool,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useSettings } from '../../context/SettingsContext';
 import { ModelBadge } from '../../components/ModelBadge';
 import { MAX_UPLOAD_BYTES } from '../../lib/media-limits';
 import { isBrowserModel } from '../../lib/constants';
+import { stageToolTransfer } from '../../lib/transfer';
 import { containsNonArabicLetters, convertToUyghurArabicScript } from '../../lib/uyghur-script';
 
 export default function STTPage() {
@@ -496,18 +499,32 @@ export default function STTPage() {
             {displayOutput && (
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs flex-wrap gap-2">
                 <span className="text-slate-400">{displayOutput.length} ھەرپ</span>
-                <Link
-                  href="/translate"
-                  onClick={() => {
-                    try {
-                      sessionStorage.setItem('aqil_transfer_text', displayOutput);
-                    } catch {}
-                  }}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-300 hover:bg-blue-100 border border-blue-200 dark:border-blue-900 transition font-semibold"
-                >
-                  <Languages className="w-3.5 h-3.5" />
-                  <span>تەرجىمىگە كۆچۈرۈش</span>
-                </Link>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Link
+                    href="/translate"
+                    onClick={() => stageToolTransfer({ text: displayOutput })}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-300 hover:bg-blue-100 border border-blue-200 dark:border-blue-900 transition font-semibold"
+                  >
+                    <Languages className="w-3.5 h-3.5" />
+                    <span>تەرجىمىگە كۆچۈرۈش</span>
+                  </Link>
+                  <Link
+                    href="/writer"
+                    onClick={() => stageToolTransfer({ text: displayOutput })}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-300 hover:bg-purple-100 border border-purple-200 dark:border-purple-900 transition font-semibold"
+                  >
+                    <PenTool className="w-3.5 h-3.5" />
+                    <span>ئەقلىي تەھرىرلەش</span>
+                  </Link>
+                  <Link
+                    href="/tts"
+                    onClick={() => stageToolTransfer({ text: displayOutput })}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 hover:bg-amber-100 border border-amber-200 dark:border-amber-900 transition font-semibold"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                    <span>ئاۋازلىق ئوقۇش</span>
+                  </Link>
+                </div>
               </div>
             )}
           </div>

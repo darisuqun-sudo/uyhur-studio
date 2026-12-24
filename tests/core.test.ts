@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { extractPosterHighlights, extractStudioCopy, limitStudioText } from '../src/lib/studio-copy.ts';
 import { convertToUyghurArabicScript } from '../src/lib/uyghur-script.ts';
 import { getClientIp, rateLimit } from '../src/lib/rate-limit.ts';
-import { createAdminSessionToken, safeCompareStrings, verifyAdminSessionToken } from '../src/lib/admin-auth.ts';
+import { createAdminSessionToken, getExpectedAdminPin, safeCompareStrings, verifyAdminSessionToken } from '../src/lib/admin-auth.ts';
+import { encodeQrMatrix } from '../src/lib/qr-matrix.ts';
 
 test('limitStudioText removes emojis, collapses whitespace, and clips at word boundary', () => {
   assert.equal(limitStudioText('  ساپ 🌸  تەبىئىي   مەھسۇلات  ', 50), 'ساپ تەبىئىي مەھسۇلات');
@@ -66,5 +67,27 @@ test('admin-auth token signing and timing-safe verification', () => {
   assert.equal(verifyAdminSessionToken(`${token.slice(0, -1)}x`), false);
   assert.equal(safeCompareStrings('abc123', 'abc123'), true);
   assert.equal(safeCompareStrings('abc123', 'abc124'), false);
+  const prevPin = process.env.ADMIN_PIN;
+  const prevPass = process.env.ADMIN_PASSWORD;
+  delete process.env.ADMIN_PASSWORD;
+  process.env.ADMIN_PIN = 'short_pin';
+  assert.equal(getExpectedAdminPin(), null);
+  process.env.ADMIN_PIN = 'valid_12_char_pin';
+  assert.equal(getExpectedAdminPin(), 'valid_12_char_pin');
+  process.env.ADMIN_PIN = prevPin;
+  if (prevPass !== undefined) process.env.ADMIN_PASSWORD = prevPass;
   process.env.ADMIN_SESSION_SECRET = prevSecret;
+});
+
+test('encodeQrMatrix creates valid finder/timing/dark modules and handles capacity bounds', () => {
+  const m1 = encodeQrMatrix('https://wa.me/905313749599');
+  assert.ok(m1);
+  assert.equal(m1.length, 25);
+  assert.equal(m1[0][0], true);
+  assert.equal(m1[6][6], true);
+  assert.equal(m1[0][24], true);
+  assert.equal(m1[24][0], true);
+  assert.equal(m1[m1.length - 8][8], true);
+  assert.equal(encodeQrMatrix('   '), null);
+  assert.equal(encodeQrMatrix('a'.repeat(120)), null);
 });

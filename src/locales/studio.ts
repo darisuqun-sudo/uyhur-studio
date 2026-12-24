@@ -76,6 +76,16 @@ export interface StudioTranslations {
   uploadProductPhoto: string;
   enhanceExistingJarBtn: string;
   closeUpJarLabel: string;
+  dropperBottleOpt: string;
+  teaBoxOpt: string;
+  priceLabel: string;
+  pricePlaceholder: string;
+  weightLabel: string;
+  weightPlaceholder: string;
+  qrLabel: string;
+  qrPlaceholder: string;
+  sendToMarketingBtn: string;
+  sendToVideoBtn: string;
   whiteJarOpt: string;
   amberJarOpt: string;
   customJarOpt: string;
@@ -196,6 +206,16 @@ export const studioLocales: Record<Language, StudioTranslations> = {
     uploadProductPhoto: 'ئۆز مەھسۇلات قۇتىڭىزنىڭ رەسىمىنى يۈكلەش (ئىختىيارىي)',
     enhanceExistingJarBtn: 'بار قۇتا سۈرىتىنى ياخشىلاش',
     closeUpJarLabel: 'قۇتىنى يېقىندىن كۆرسىتىش',
+    dropperBottleOpt: 'تىك تامچە شىشىسى',
+    teaBoxOpt: 'چاي / تالقان قۇتىسى',
+    priceLabel: 'باھاسى (ئىختىيارىي)',
+    pricePlaceholder: 'مەسىلەن: ¥98 / $15',
+    weightLabel: 'ئېغىرلىقى / مىقدارى',
+    weightPlaceholder: 'مەسىلەن: 30ml / 250g',
+    qrLabel: 'QR كود ئۇلانمىسى (WhatsApp / تور دۇكان)',
+    qrPlaceholder: 'https://wa.me/... ياكى تور ئادرېس',
+    sendToMarketingBtn: 'TikTok/Instagram ئىلان تېكىستى →',
+    sendToVideoBtn: 'سىن سېنارىيەسى تۈزۈش →',
     whiteJarOpt: 'ئاق مەلھەم قۇتا',
     amberJarOpt: 'ئەينەك شىشە قۇتا',
     customJarOpt: 'ئۆز قۇتا رەسىمىم',
@@ -314,6 +334,16 @@ export const studioLocales: Record<Language, StudioTranslations> = {
     uploadProductPhoto: 'Upload Your Jar / Product Photo (optional)',
     enhanceExistingJarBtn: 'Enhance Current Jar Photo',
     closeUpJarLabel: 'Close-up Jar Framing',
+    dropperBottleOpt: 'Dropper Bottle',
+    teaBoxOpt: 'Tea / Powder Box',
+    priceLabel: 'Price (optional)',
+    pricePlaceholder: 'e.g. $15 / ¥98',
+    weightLabel: 'Weight / Volume',
+    weightPlaceholder: 'e.g. 30ml / 250g',
+    qrLabel: 'QR Code URL (WhatsApp / Shop)',
+    qrPlaceholder: 'https://wa.me/... or store URL',
+    sendToMarketingBtn: 'Create Ad Copy →',
+    sendToVideoBtn: 'Make Video Storyboard →',
     whiteJarOpt: 'White Balm Jar',
     amberJarOpt: 'Amber Glass Jar',
     customJarOpt: 'My Jar Photo',
@@ -432,6 +462,16 @@ export const studioLocales: Record<Language, StudioTranslations> = {
     uploadProductPhoto: 'Kendi Ürün Kutunuzun Fotoğrafını Yükleyin',
     enhanceExistingJarBtn: 'Mevcut Kutu Fotoğrafını İyileştir',
     closeUpJarLabel: 'Kutuyu Yakından Göster',
+    dropperBottleOpt: 'Damlalıklı Şişe',
+    teaBoxOpt: 'Çay / Toz Kutusu',
+    priceLabel: 'Fiyat (isteğe bağlı)',
+    pricePlaceholder: 'Örn: ₺350 / $15',
+    weightLabel: 'Ağırlık / Hacim',
+    weightPlaceholder: 'Örn: 30ml / 250g',
+    qrLabel: 'QR Kod Bağlantısı (WhatsApp / Mağaza)',
+    qrPlaceholder: 'https://wa.me/... veya mağaza linki',
+    sendToMarketingBtn: 'Reklam Metni Oluştur →',
+    sendToVideoBtn: 'Video Senaryosu Hazırla →',
     whiteJarOpt: 'Beyaz Krem Kutusu',
     amberJarOpt: 'Amber Cam Şişe',
     customJarOpt: 'Kendi Kutu Fotoğrafım',
@@ -550,6 +590,16 @@ export const studioLocales: Record<Language, StudioTranslations> = {
     uploadProductPhoto: 'رفع صورة عبوة منتجك (اختياري)',
     enhanceExistingJarBtn: 'تحسين صورة العبوة الحالية',
     closeUpJarLabel: 'تقريب عرض العبوة',
+    dropperBottleOpt: 'زجاجة قطارة عمودية',
+    teaBoxOpt: 'علبة شاي / مسحوق',
+    priceLabel: 'السعر (اختياري)',
+    pricePlaceholder: 'مثال: $15 / ¥98',
+    weightLabel: 'الوزن / الحجم',
+    weightPlaceholder: 'مثال: 30ml / 250g',
+    qrLabel: 'رابط رمز QR (واتساب / متجر)',
+    qrPlaceholder: 'https://wa.me/... أو رابط المتجر',
+    sendToMarketingBtn: 'توليد نص إعلاني ←',
+    sendToVideoBtn: 'إعداد سيناريو فيديو ←',
     whiteJarOpt: 'عبوة بيضاء',
     amberJarOpt: 'قارورة زجاجية داكنة',
     customJarOpt: 'صورتي الخاصة',

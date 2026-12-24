@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import {
   Sparkles,
   Download,
@@ -22,10 +23,14 @@ import {
   FileDown,
   FileUp,
   Cloud,
+  QrCode,
+  Megaphone,
+  Video,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { IMAGE_ACCEPT, MAX_UPLOAD_BYTES } from '../lib/media-limits';
+import { drawQrOnCanvas } from '../lib/qr-matrix';
 import { extractPosterHighlights, extractStudioCopy, type StudioCopy } from '../lib/studio-copy';
 import {
   deleteNamedStudioDraft,
@@ -36,6 +41,7 @@ import {
   type StudioDraftMeta,
 } from '../lib/studio-draft';
 import { enhanceStudioPhoto, MAX_STUDIO_PHOTO_BYTES, type PhotoVariant } from '../lib/studio-photo';
+import { stageToolTransfer } from '../lib/transfer';
 import { studioLocales } from '../locales/studio';
 
 const DEFAULT_LOGO_PATH = '';
@@ -44,7 +50,7 @@ const DEFAULT_CONTACT = '';
 const BRAND_STORAGE_KEY = 'brand_studio_profile_v1';
 
 type StudioMode = 'label' | 'poster' | 'flat-label' | 'photo-poster';
-type ContainerType = 'white-jar' | 'amber-jar' | 'custom-photo';
+type ContainerType = 'white-jar' | 'amber-jar' | 'dropper-bottle' | 'tea-box' | 'custom-photo';
 type PosterBgType = 'botanical-studio' | 'custom-photo' | 'ai-bg';
 type LabelTheme = 'emerald-gold' | 'royal-copper' | 'olive-cream';
 type StudioRatio = '1:1' | '4:5' | '9:16';
@@ -409,14 +415,152 @@ function drawCircularLogo(
   ctx.restore();
 }
 
+type ProceduralPkg = 'white-jar' | 'amber-jar' | 'dropper-bottle' | 'tea-box';
+
 function drawProceduralJar(
   ctx: CanvasRenderingContext2D,
-  type: 'white-jar' | 'amber-jar',
+  type: ProceduralPkg,
   cx: number,
   cy: number,
   jarW: number,
   jarH: number,
-) {
+  palette?: (typeof THEME_PALETTES)[LabelTheme],
+): { labelCy: number; labelW: number; labelH: number; darkSurface: boolean } {
+  if (type === 'dropper-bottle') {
+    const bw = jarW * 0.62;
+    const bh = jarH * 1.18;
+    const x = cx - bw / 2;
+    const y = cy - bh / 2;
+    ctx.save();
+    const shadowGrad = ctx.createRadialGradient(cx, y + bh + 12, bw * 0.1, cx, y + bh + 12, bw * 0.65);
+    shadowGrad.addColorStop(0, 'rgba(0,0,0,0.3)');
+    shadowGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = shadowGrad;
+    ctx.beginPath();
+    ctx.ellipse(cx, y + bh + 10, bw * 0.6, bh * 0.06, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rubber pipette bulb
+    const bulbW = bw * 0.24;
+    const bulbH = bh * 0.16;
+    const bulbGrad = ctx.createLinearGradient(cx - bulbW / 2, y, cx + bulbW / 2, y);
+    bulbGrad.addColorStop(0, '#111827');
+    bulbGrad.addColorStop(0.45, '#374151');
+    bulbGrad.addColorStop(1, '#0F172A');
+    ctx.fillStyle = bulbGrad;
+    drawRoundedRect(ctx, cx - bulbW / 2, y, bulbW, bulbH + 10, bulbW * 0.48);
+    ctx.fill();
+
+    // Ribbed gold/black dropper collar
+    const collarW = bw * 0.4;
+    const collarH = bh * 0.11;
+    const collarY = y + bulbH - 2;
+    const collarGrad = ctx.createLinearGradient(cx - collarW / 2, collarY, cx + collarW / 2, collarY);
+    collarGrad.addColorStop(0, '#6B4E13');
+    collarGrad.addColorStop(0.35, '#F5D692');
+    collarGrad.addColorStop(0.7, '#C59B43');
+    collarGrad.addColorStop(1, '#573E0E');
+    ctx.fillStyle = collarGrad;
+    drawRoundedRect(ctx, cx - collarW / 2, collarY, collarW, collarH, 8);
+    ctx.fill();
+
+    // Glass bottle shoulders & cylinder body
+    const bodyTop = collarY + collarH;
+    const shoulderH = bh * 0.14;
+    const bodyGrad = ctx.createLinearGradient(x, bodyTop, x + bw, bodyTop);
+    bodyGrad.addColorStop(0, '#4A2105');
+    bodyGrad.addColorStop(0.2, '#A45B12');
+    bodyGrad.addColorStop(0.38, '#E08F28');
+    bodyGrad.addColorStop(0.7, '#99500D');
+    bodyGrad.addColorStop(1, '#361703');
+
+    ctx.beginPath();
+    ctx.moveTo(cx - collarW * 0.42, bodyTop);
+    ctx.lineTo(cx + collarW * 0.42, bodyTop);
+    ctx.quadraticCurveTo(x + bw, bodyTop + shoulderH * 0.45, x + bw, bodyTop + shoulderH);
+    ctx.lineTo(x + bw, y + bh - 18);
+    ctx.quadraticCurveTo(x + bw, y + bh, x + bw - 22, y + bh);
+    ctx.lineTo(x + 22, y + bh);
+    ctx.quadraticCurveTo(x, y + bh, x, y + bh - 18);
+    ctx.lineTo(x, bodyTop + shoulderH);
+    ctx.quadraticCurveTo(x, bodyTop + shoulderH * 0.45, cx - collarW * 0.42, bodyTop);
+    ctx.closePath();
+    ctx.fillStyle = bodyGrad;
+    ctx.fill();
+
+    const refl = ctx.createLinearGradient(x + bw * 0.14, bodyTop, x + bw * 0.27, bodyTop);
+    refl.addColorStop(0, 'rgba(255,255,255,0)');
+    refl.addColorStop(0.5, 'rgba(255,248,225,0.34)');
+    refl.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = refl;
+    ctx.fill();
+    ctx.restore();
+
+    return {
+      labelCy: bodyTop + shoulderH + (y + bh - (bodyTop + shoulderH)) * 0.5,
+      labelW: bw * 0.9,
+      labelH: bh * 0.44,
+      darkSurface: true,
+    };
+  }
+
+  if (type === 'tea-box') {
+    const boxW = jarW * 0.78;
+    const boxH = jarH * 1.12;
+    const sideW = boxW * 0.18;
+    const frontX = cx - (boxW + sideW) / 2;
+    const y = cy - boxH / 2;
+    const pal = palette ?? THEME_PALETTES['emerald-gold'];
+
+    ctx.save();
+    const shadowGrad = ctx.createRadialGradient(cx, y + boxH + 12, boxW * 0.1, cx, y + boxH + 12, boxW * 0.75);
+    shadowGrad.addColorStop(0, 'rgba(0,0,0,0.32)');
+    shadowGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = shadowGrad;
+    ctx.beginPath();
+    ctx.ellipse(cx, y + boxH + 10, boxW * 0.65, boxH * 0.065, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Front carton face
+    const frontGrad = ctx.createLinearGradient(frontX, y, frontX + boxW, y + boxH);
+    frontGrad.addColorStop(0, pal.secondary);
+    frontGrad.addColorStop(1, pal.primary);
+    ctx.fillStyle = frontGrad;
+    drawRoundedRect(ctx, frontX, y, boxW, boxH, 10);
+    ctx.fill();
+
+    // 3D right side bevel
+    ctx.beginPath();
+    ctx.moveTo(frontX + boxW - 2, y + 4);
+    ctx.lineTo(frontX + boxW + sideW, y + 20);
+    ctx.lineTo(frontX + boxW + sideW, y + boxH - 16);
+    ctx.lineTo(frontX + boxW - 2, y + boxH - 2);
+    ctx.closePath();
+    ctx.fillStyle = pal.textDark;
+    ctx.fill();
+
+    // Metallic gold trim & tuck crease
+    ctx.strokeStyle = pal.gold;
+    ctx.lineWidth = 3;
+    drawRoundedRect(ctx, frontX + 10, y + 10, boxW - 20, boxH - 20, 6);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(frontX + 12, y + boxH * 0.14);
+    ctx.lineTo(frontX + boxW - 12, y + boxH * 0.14);
+    ctx.stroke();
+    ctx.restore();
+
+    return {
+      labelCy: cy + boxH * 0.04,
+      labelW: boxW * 0.86,
+      labelH: boxH * 0.56,
+      darkSurface: true,
+    };
+  }
+
   const x = cx - jarW / 2;
   const y = cy - jarH / 2;
   const lidH = jarH * 0.24;
@@ -528,6 +672,12 @@ function drawProceduralJar(
   ctx.fill();
 
   ctx.restore();
+  return {
+    labelCy: cy + jarH * 0.1,
+    labelW: jarW * 0.86,
+    labelH: jarH * 0.62,
+    darkSurface: type === 'amber-jar',
+  };
 }
 
 function drawBotanicalBackdrop(
@@ -608,6 +758,7 @@ function drawPhotoPoster(
   content: {
     brand: string; title: string; subtitle: string; highlights: string[];
     note: string; phone: string; ornaments: boolean;
+    price?: string; weight?: string; qrUrl?: string;
   },
 ) {
   const { w, h } = PHOTO_POSTER_SIZE;
@@ -729,11 +880,36 @@ function drawPhotoPoster(
     ctx.direction = 'ltr';
     ctx.font = '600 28px "Inter", "UKIJ Ekran", system-ui, sans-serif';
     ctx.fillStyle = palette.primary;
-    ctx.fillText(content.phone, right, h - 70, panelWidth);
+    ctx.fillText(content.phone, right, h - 70, panelWidth - (content.qrUrl?.trim() ? 140 : 0));
+  }
+  const metaParts = [content.price?.trim(), content.weight?.trim()].filter(Boolean);
+  if (metaParts.length > 0) {
+    ctx.save();
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'right';
+    ctx.font = '700 28px "UKIJ Ekran", "Inter", system-ui, sans-serif';
+    ctx.fillStyle = palette.secondary;
+    ctx.fillText(metaParts.join(' · '), right, h - 118, panelWidth - (content.qrUrl?.trim() ? 140 : 0));
+    ctx.restore();
+  }
+  if (content.qrUrl?.trim()) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.16)';
+    ctx.shadowBlur = 12;
+    drawRoundedRect(ctx, left, h - 168, 122, 122, 12);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = palette.gold;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    drawQrOnCanvas(ctx, content.qrUrl.trim(), left + 7, h - 161, 108, palette.primary, '#FFFFFF');
+    ctx.restore();
   }
 }
 
 export function MedicineBrandStudio() {
+  const router = useRouter();
   const { openRouterApiKey, geminiApiKey, selectedModels, language } = useSettings();
   const { isAdmin } = useAuth();
   const s = studioLocales[language];
@@ -783,6 +959,9 @@ export function MedicineBrandStudio() {
   const [highlightsText, setHighlightsText] = useState('');
   const [usageNote, setUsageNote] = useState('');
   const [badgeText, setBadgeText] = useState('');
+  const [priceText, setPriceText] = useState('');
+  const [weightText, setWeightText] = useState('');
+  const [qrUrl, setQrUrl] = useState('');
   const [exportScale, setExportScale] = useState<1 | 2>(1);
   const [exportFormat, setExportFormat] = useState<'png' | 'jpeg'>('png');
   const [exporting, setExporting] = useState(false);
@@ -819,6 +998,7 @@ export function MedicineBrandStudio() {
     brandName, phone, logoSrc, studioMode, containerType, posterBgType, labelTheme, ratio,
     showOrnaments, curvedTitle, showPhone, productPhotoSrc, aiBgSrc, stampOnPhoto, labelYPercent,
     labelScalePercent, rawDescription, productName, subtitle, highlightsText, usageNote, badgeText,
+    priceText, weightText, qrUrl,
     exportScale, exportFormat, posterPhotoSrc, productPhotoEnhanced, labelDescription, closeUpJar,
   };
 
@@ -864,6 +1044,9 @@ export function MedicineBrandStudio() {
     setHighlightsText(saved.highlightsText);
     setUsageNote(saved.usageNote);
     setBadgeText(saved.badgeText);
+    setPriceText(saved.priceText ?? '');
+    setWeightText(saved.weightText ?? '');
+    setQrUrl(saved.qrUrl ?? '');
     setExportScale(saved.exportScale);
     setExportFormat(saved.exportFormat);
     setPendingCopy(null);
@@ -1419,6 +1602,9 @@ export function MedicineBrandStudio() {
         note: usageNote,
         phone: showPhone ? phone : '',
         ornaments: showOrnaments,
+        price: priceText,
+        weight: weightText,
+        qrUrl,
       });
     } else if (studioMode === 'flat-label') {
       ctx.fillStyle = palette.cardBg;
@@ -1476,16 +1662,40 @@ export function MedicineBrandStudio() {
         const labelY = Math.min(dy + dh - labelH / 2, Math.max(dy + labelH / 2, dy + (dh * labelYPercent) / 100));
         drawStickerOnJar(w / 2, labelY, labelW, labelH, true);
       } else {
-        const jarStyle = containerType === 'amber-jar' ? 'amber-jar' : 'white-jar';
+        const jarStyle: ProceduralPkg =
+          containerType === 'amber-jar' || containerType === 'dropper-bottle' || containerType === 'tea-box'
+            ? containerType
+            : 'white-jar';
         const jarW = w * 0.68;
         const jarH = jarW * 0.78;
         const jarCy = h * 0.52;
-        drawProceduralJar(ctx, jarStyle, w / 2, jarCy, jarW, jarH);
+        const placement = drawProceduralJar(ctx, jarStyle, w / 2, jarCy, jarW, jarH, palette);
+        drawStickerOnJar(w / 2, placement.labelCy, placement.labelW, placement.labelH, placement.darkSurface);
+      }
 
-        const labelY = jarCy + jarH * 0.1;
-        const labelW = jarW * 0.86;
-        const labelH = jarH * 0.62;
-        drawStickerOnJar(w / 2, labelY, labelW, labelH, jarStyle === 'amber-jar');
+      const labelMetaParts = [priceText.trim(), weightText.trim()].filter(Boolean);
+      if (labelMetaParts.length > 0) {
+        const pillText = labelMetaParts.join(' · ');
+        ctx.save();
+        ctx.font = '700 24px "UKIJ Ekran", "Inter", sans-serif';
+        const pw = Math.min(w * 0.42, Math.max(150, ctx.measureText(pillText).width + 44));
+        const px = w - pw - 54;
+        const py = h - 102;
+        ctx.fillStyle = palette.goldLight;
+        drawRoundedRect(ctx, px, py, pw, 48, 24);
+        ctx.fill();
+        ctx.strokeStyle = palette.gold;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = palette.textDark;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.direction = 'rtl';
+        ctx.fillText(pillText, px + pw / 2, py + 25, pw - 20);
+        ctx.restore();
+      }
+      if (qrUrl.trim()) {
+        drawQrOnCanvas(ctx, qrUrl.trim(), 54, h - 156, 108, palette.primary, '#FFFFFF');
       }
 
       if (showOrnaments) {
@@ -1593,24 +1803,15 @@ export function MedicineBrandStudio() {
             drawStickerOnJar(w / 2, ly, lw, lh, true);
           }
         } else {
+          const jarStyle: ProceduralPkg =
+            containerType === 'amber-jar' || containerType === 'dropper-bottle' || containerType === 'tea-box'
+              ? containerType
+              : 'white-jar';
           const jarW = w * 0.54;
           const jarH = jarW * 0.78;
           const jarCy = h * 0.41;
-          drawProceduralJar(
-            ctx,
-            containerType === 'amber-jar' ? 'amber-jar' : 'white-jar',
-            w / 2,
-            jarCy,
-            jarW,
-            jarH,
-          );
-          drawStickerOnJar(
-            w / 2,
-            jarCy + jarH * 0.1,
-            jarW * 0.86,
-            jarH * 0.6,
-            containerType === 'amber-jar',
-          );
+          const placement = drawProceduralJar(ctx, jarStyle, w / 2, jarCy, jarW, jarH, palette);
+          drawStickerOnJar(w / 2, placement.labelCy, placement.labelW, placement.labelH, placement.darkSurface);
         }
       }
 
@@ -1753,6 +1954,42 @@ export function MedicineBrandStudio() {
       }
       ctx.restore();
 
+      const metaParts = [priceText.trim(), weightText.trim()].filter(Boolean);
+      if (metaParts.length > 0) {
+        const pillText = metaParts.join(' · ');
+        ctx.save();
+        ctx.font = '700 26px "UKIJ Ekran", "Inter", sans-serif';
+        const pillW = Math.min(w * 0.46, Math.max(160, ctx.measureText(pillText).width + 48));
+        const px = w - pillW - 46;
+        const py = cardY - 62;
+        ctx.fillStyle = palette.goldLight;
+        drawRoundedRect(ctx, px, py, pillW, 48, 24);
+        ctx.fill();
+        ctx.strokeStyle = palette.gold;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = palette.textDark;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.direction = 'rtl';
+        ctx.fillText(pillText, px + pillW / 2, py + 25, pillW - 24);
+        ctx.restore();
+      }
+      if (qrUrl.trim()) {
+        const qSize = 112;
+        const qx = cardMargin + 26;
+        const qy = cardY + cardH - qSize - 24;
+        ctx.save();
+        drawRoundedRect(ctx, qx - 6, qy - 6, qSize + 12, qSize + 12, 12);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.strokeStyle = palette.gold;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        drawQrOnCanvas(ctx, qrUrl.trim(), qx, qy, qSize, palette.primary, '#FFFFFF');
+        ctx.restore();
+      }
+
       if (showOrnaments) {
         drawOrnateFrame(ctx, w, h, palette.gold, palette.primary, 18);
       }
@@ -1777,8 +2014,10 @@ export function MedicineBrandStudio() {
     phone,
     posterBgType,
     posterPhotoSrc,
+    priceText,
     productName,
     productPhotoSrc,
+    qrUrl,
     ratio,
     showOrnaments,
     showPhone,
@@ -1786,6 +2025,7 @@ export function MedicineBrandStudio() {
     studioMode,
     subtitle,
     usageNote,
+    weightText,
   ]);
 
   useEffect(() => {
@@ -2274,6 +2514,82 @@ export function MedicineBrandStudio() {
               </div>
             </>
           )}
+
+          {/* Price, Weight, QR Code & Workflow Shortcuts */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+            <div>
+              <label htmlFor="studio-price" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                {s.priceLabel}
+              </label>
+              <input
+                id="studio-price"
+                type="text"
+                maxLength={24}
+                value={priceText}
+                onChange={(e) => setPriceText(e.target.value)}
+                placeholder={s.pricePlaceholder}
+                className="w-full px-3 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+            <div>
+              <label htmlFor="studio-weight" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                {s.weightLabel}
+              </label>
+              <input
+                id="studio-weight"
+                type="text"
+                maxLength={24}
+                value={weightText}
+                onChange={(e) => setWeightText(e.target.value)}
+                placeholder={s.weightPlaceholder}
+                className="w-full px-3 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="studio-qr" className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+              <QrCode className="w-3.5 h-3.5 text-emerald-600" />
+              <span>{s.qrLabel}</span>
+            </label>
+            <input
+              id="studio-qr"
+              type="text"
+              dir="ltr"
+              maxLength={100}
+              value={qrUrl}
+              onChange={(e) => setQrUrl(e.target.value)}
+              placeholder={s.qrPlaceholder}
+              className="w-full px-3 py-1.5 text-xs font-mono rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+          {(productName.trim() || rawDescription.trim() || highlightsText.trim()) && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const bundle = [productName, subtitle, highlightsText, usageNote].filter((v) => v.trim()).join('\n');
+                  stageToolTransfer({ text: bundle || rawDescription, title: productName });
+                  router.push('/marketing');
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-[11px] font-bold hover:bg-amber-100 transition"
+              >
+                <Megaphone className="w-3.5 h-3.5" />
+                <span>{s.sendToMarketingBtn}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const bundle = [subtitle, highlightsText, usageNote].filter((v) => v.trim()).join('\n');
+                  stageToolTransfer({ text: bundle || rawDescription, title: productName });
+                  router.push('/ad-video');
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-300 text-[11px] font-bold hover:bg-purple-100 transition"
+              >
+                <Video className="w-3.5 h-3.5" />
+                <span>{s.sendToVideoBtn}</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Container / Background Controls */}
@@ -2337,10 +2653,12 @@ export function MedicineBrandStudio() {
           )}
 
           {studioMode === 'label' ? (
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[
                 { id: 'white-jar' as const, label: s.whiteJarOpt },
                 { id: 'amber-jar' as const, label: s.amberJarOpt },
+                { id: 'dropper-bottle' as const, label: s.dropperBottleOpt },
+                { id: 'tea-box' as const, label: s.teaBoxOpt },
                 { id: 'custom-photo' as const, label: s.customJarOpt, disabled: !productPhotoSrc },
               ].map((opt) => (
                 <button

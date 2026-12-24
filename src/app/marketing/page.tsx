@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Megaphone,
   Share2,
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import { ModelBadge } from '../../components/ModelBadge';
+import { consumeProductTransfer, TRANSFER_TEXT_KEY } from '../../lib/transfer';
 import { marketingLocales } from '../../locales/pages';
 
 const platformIcons = {
@@ -36,6 +37,25 @@ export default function MarketingPage() {
   const [result, setResult] = useState('');
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const product = consumeProductTransfer();
+    if (product) {
+      const combined = [product.title, product.text].filter(Boolean).join('\n');
+      if (combined) setTopic(combined.slice(0, 5000));
+      try {
+        sessionStorage.removeItem(TRANSFER_TEXT_KEY);
+      } catch {}
+      return;
+    }
+    try {
+      const transferred = sessionStorage.getItem(TRANSFER_TEXT_KEY);
+      if (transferred) {
+        setTopic(transferred.slice(0, 5000));
+        sessionStorage.removeItem(TRANSFER_TEXT_KEY);
+      }
+    } catch {}
+  }, []);
 
   const platforms = m.platforms.map((item) => ({ ...item, icon: platformIcons[item.id] }));
   const tones = m.tones;

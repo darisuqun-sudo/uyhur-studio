@@ -20,6 +20,8 @@ import {
 import { useSettings } from '../../context/SettingsContext';
 import { ModelBadge } from '../../components/ModelBadge';
 import { IMAGE_ACCEPT, MAX_UPLOAD_BYTES } from '../../lib/media-limits';
+import { consumeProductTransfer } from '../../lib/transfer';
+import Link from 'next/link';
 
 const videoLabels = {
   ug: ['MP4 فىلىمى', 'MP4 ئۈچۈن 9:16 ياكى 16:9 نى تاللاپ، سېنارىيەنى قايتا ھاسىللاڭ.', 'Gemini Omni مودېلى ۋە ھەقلىق Gemini API رۇخسىتى كېرەك.', 'MP4 ھاسىللاش', 'فىلىم ھاسىللىنىۋاتىدۇ ۋە تەكشۈرۈلىۋاتىدۇ…', 'MP4 چۈشۈرۈش'],
@@ -50,6 +52,12 @@ export default function AdVideoPage() {
 
   useEffect(() => () => videoRequest.current?.abort(), []);
   useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl); }, [videoUrl]);
+  useEffect(() => {
+    const product = consumeProductTransfer();
+    if (!product) return;
+    if (product.title) setProductName(product.title.slice(0, 200));
+    if (product.text) setProductDesc(product.text.slice(0, 3000));
+  }, []);
 
   const generateVideo = async () => {
     if (!videoInput || videoRequest.current) return;
@@ -437,6 +445,18 @@ export default function AdVideoPage() {
                     <p className="text-xs text-slate-600 dark:text-slate-400">
                       {videoInput.ratio === '1:1' ? ratioHint : accessHint}
                     </p>
+                    {videoInput.ratio !== '1:1' && !geminiApiKey && (
+                      <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-[11px] text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2 flex-wrap">
+                        <span>
+                          {language === 'ug'
+                            ? 'سىن سېنارىيەسى ھەقسىز؛ MP4 سىن ياساش ئۈچۈن «تەڭشەك» بېتىگە Gemini API ئاچقۇچىڭىزنى كىرگۈزۈڭ.'
+                            : 'Storyboards are free; MP4 generation requires a personal Gemini API key in Settings.'}
+                        </span>
+                        <Link href="/settings" className="font-bold underline whitespace-nowrap">
+                          {t.navSettings} →
+                        </Link>
+                      </div>
+                    )}
                     {videoInput.ratio !== '1:1' && !videoUrl && (
                       <button type="button" onClick={() => void generateVideo()} disabled={generatingVideo}
                         className="rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">

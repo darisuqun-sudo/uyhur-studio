@@ -18,6 +18,8 @@ import Link from 'next/link';
 import { useSettings } from '../../context/SettingsContext';
 import { ModelBadge } from '../../components/ModelBadge';
 import { IMAGE_ACCEPT, MAX_UPLOAD_BYTES } from '../../lib/media-limits';
+import { stageToolTransfer } from '../../lib/transfer';
+import { containsNonArabicLetters, convertToUyghurArabicScript } from '../../lib/uyghur-script';
 
 export default function OcrPage() {
   const { t, selectedModels, openRouterApiKey, geminiApiKey, addHistory } = useSettings();
@@ -202,7 +204,16 @@ export default function OcrPage() {
                 </h3>
 
                 {extractedText && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {containsNonArabicLetters(extractedText) && (
+                      <button
+                        type="button"
+                        onClick={() => setExtractedText(convertToUyghurArabicScript(extractedText))}
+                        className="text-xs px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-900 transition font-semibold"
+                      >
+                        ئۇيغۇرچە يېزىققا ساپلاشتۇرۇش
+                      </button>
+                    )}
                     <button
                       onClick={handleSpeak}
                       className="p-1.5 text-slate-500 hover:text-indigo-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition"
@@ -251,14 +262,10 @@ export default function OcrPage() {
                   {extractedText.length} ھەرپ ئېنىقلاندى
                 </span>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <Link
                     href="/translate"
-                    onClick={() => {
-                      try {
-                        sessionStorage.setItem('aqil_transfer_text', extractedText);
-                      } catch {}
-                    }}
+                    onClick={() => stageToolTransfer({ text: extractedText })}
                     className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-300 hover:bg-blue-100 border border-blue-200 dark:border-blue-900 transition font-semibold"
                   >
                     <Languages className="w-3.5 h-3.5" />
@@ -267,14 +274,19 @@ export default function OcrPage() {
 
                   <Link
                     href="/writer"
-                    onClick={() => {
-                      try {
-                        sessionStorage.setItem('aqil_transfer_text', extractedText);
-                      } catch {}
-                    }}
+                    onClick={() => stageToolTransfer({ text: extractedText })}
                     className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-300 hover:bg-purple-100 border border-purple-200 dark:border-purple-900 transition font-semibold"
                   >
                     <span>ئەقلىي تەھرىرلەش</span>
+                  </Link>
+
+                  <Link
+                    href="/tts"
+                    onClick={() => stageToolTransfer({ text: extractedText })}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 hover:bg-amber-100 border border-amber-200 dark:border-amber-900 transition font-semibold"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                    <span>ئاۋازلىق ئوقۇش</span>
                   </Link>
                 </div>
               </div>
