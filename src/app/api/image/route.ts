@@ -1,5 +1,7 @@
+import { recordGeneration } from '@/lib/server-models';
 import { NextRequest, NextResponse } from 'next/server';
 import { callAIModel, openRouterHeaders, readMedia, resolveGeminiDirectModel } from '@/lib/api-helpers';
+import { DEFAULT_SELECTED_MODELS } from '@/lib/constants';
 import {
   ApiError,
   apiErrorResponse,
@@ -16,7 +18,7 @@ import {
 
 export const maxDuration = 60;
 
-const DEFAULT_IMAGE_MODEL = 'pollinations:flux';
+const DEFAULT_IMAGE_MODEL = DEFAULT_SELECTED_MODELS.image;
 const PREVIOUS_TEXT_MODEL = 'google/gemini-3.8-flash';
 
 const STYLE_PROMPTS: Record<string, string> = {
@@ -60,8 +62,13 @@ export async function POST(req: NextRequest) {
         ? readMedia(body.referenceImage, 'image', body.referenceMimeType)
         : null;
 
-    const options = readAIOptions(req, body, DEFAULT_IMAGE_MODEL);
-    const model = options.model === PREVIOUS_TEXT_MODEL ? DEFAULT_IMAGE_MODEL : options.model;
+    const options = await readAIOptions(req, body, DEFAULT_IMAGE_MODEL, 'image');
+    const requested = body.model;
+    const pollinations = requested === 'pollinations:flux' || requested === 'pollinations:turbo';
+    const selected = pollinations && (options.isAdmin || process.env.ALLOW_PUBLIC_AI === 'true') ? requested : options.model;
+    const model = selected === DEFAULT_IMAGE_MODEL && !options.geminiApiKey && options.openRouterApiKey
+      ? 'google/gemini-3.1-flash-image'
+      : selected === PREVIOUS_TEXT_MODEL ? DEFAULT_IMAGE_MODEL : selected;
     const styleDesc = STYLE_PROMPTS[style] || STYLE_PROMPTS.realistic;
 
     let enhancedPrompt = `${prompt}. Visual style: ${styleDesc}.${negativePrompt ? ` Avoid: ${negativePrompt}.` : ''}`;
@@ -104,7 +111,7 @@ export async function POST(req: NextRequest) {
       if (referenceMedia) {
         throw new ApiError(
           400,
-          'ھەقسىز Pollinations مودېلى پايدىلىنىش رەسىمى بىلەن تەھرىرلەشنى قوللىمايدۇ. پايدىلىنىش رەسىمىنى ئۆچۈرۈپ قايتا سىناڭ.',
+          'Pollinations مودېلى پايدىلىنىش رەسىمى بىلەن تەھرىرلەشنى قوللىمايدۇ. باشقا مودېل تاللاڭ ياكى رەسىمنى ئېلىۋېتىڭ.',
         );
       }
       const pollinationsModel = model.slice('pollinations:'.length) === 'turbo' ? 'turbo' : 'flux';
@@ -113,23 +120,24 @@ export async function POST(req: NextRequest) {
       const dims = POLLINATIONS_DIMENSIONS[aspectRatio] || POLLINATIONS_DIMENSIONS['1:1'];
       const width = imageSize === '2K' ? dims.w2 : dims.w1;
       const height = imageSize === '2K' ? dims.h2 : dims.h1;
-      const makeUrl = (seed: number) =>
-        `https://image.pollinations.ai/prompt/${encodeURIComponent(enhancedPrompt)}?model=${encodeURIComponent(
-          pollinationsModel,
-        )}&width=${width}&height=${height}&seed=${seed}&nologo=true`;
-
-      let response = await providerFetch(makeUrl(Math.floor(Math.random() * 1_000_000_000)), { method: 'GET' }, 55_000);
-      if (!response.ok && [502, 503, 504].includes(response.status)) {
-        response = await providerFetch(makeUrl(Math.floor(Math.random() * 1_000_000_000)), { method: 'GET' }, 55_000);
+      const key = process.env.POLLINATIONS_API_KEY?.trim();
+      if (!key || (!options.isAdmin && process.env.ALLOW_PUBLIC_AI !== 'true')) {
+        throw new ApiError(503, 'Pollinations مۇلازىمىتىنى باشقۇرغۇچى تەڭشىشى كېرەك. باشقا رەسىم مودېلىنى تاللاڭ.');
       }
+      const url = new URL(`https://gen.pollinations.ai/image/${encodeURIComponent(enhancedPrompt)}`);
+      url.search = new URLSearchParams({ model: pollinationsModel, width: String(width), height: String(height) }).toString();
+      const response = await providerFetch(url.toString(), { headers: { Authorization: `Bearer ${key}` } }, 55_000);
       checkProviderResponse(response, 'Pollinations AI');
-      const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() || 'image/jpeg';
+      const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+      if (!contentType || !['image/png', 'image/jpeg', 'image/webp'].includes(contentType)) {
+        throw new ApiError(502, 'Pollinations ئىناۋەتلىك رەسىم قايتۇرمىدى.');
+      }
       const arrayBuf = await response.arrayBuffer();
       if (!arrayBuf.byteLength) {
         throw new ApiError(502, 'رەسىم مۇلازىمېتىرى بوش نەتىجە قايتۇردى.');
       }
       data = Buffer.from(arrayBuf).toString('base64');
-      mediaType = ['image/png', 'image/jpeg', 'image/webp'].includes(contentType) ? contentType : 'image/jpeg';
+      mediaType = contentType;
     } else if (model.startsWith('gemini-direct:') || (!options.openRouterApiKey && options.geminiApiKey)) {
       if (!options.geminiApiKey) noProviderKey('Gemini');
       actualModel = model.startsWith('gemini-direct:')
@@ -137,24 +145,21 @@ export async function POST(req: NextRequest) {
         : 'gemini-nano-banana-3';
       provider = 'gemini';
 
-      const parts: Record<string, unknown>[] = [{ text: enhancedPrompt }];
+      const parts: Record<string, unknown>[] = [{ type: 'text', text: enhancedPrompt }];
       if (referenceMedia) {
-        parts.push({ inlineData: { mimeType: referenceMedia.mimeType, data: referenceMedia.data } });
-      }
-
-      const imageConfig: Record<string, unknown> = { aspectRatio };
-      if (imageSize === '2K') {
-        imageConfig.imageSize = '2K';
+        parts.push({ type: 'image', mime_type: referenceMedia.mimeType, data: referenceMedia.data });
       }
 
       const response = await providerFetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(actualModel)}:generateContent`,
+        'https://generativelanguage.googleapis.com/v1beta/interactions',
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': options.geminiApiKey },
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': options.geminiApiKey, 'Api-Revision': '2026-05-20' },
           body: JSON.stringify({
-            contents: [{ parts }],
-            generationConfig: { responseModalities: ['IMAGE'], imageConfig },
+            model: actualModel,
+            store: false,
+            input: parts,
+            response_format: { type: 'image', aspect_ratio: aspectRatio, image_size: imageSize },
           }),
         },
         55_000,
@@ -162,17 +167,11 @@ export async function POST(req: NextRequest) {
       checkProviderResponse(response, 'Gemini');
       const result = await response.json();
 
-      const blockReason = result.promptFeedback?.blockReason;
-      const finishReason = result.candidates?.[0]?.finishReason;
-      if (blockReason || finishReason === 'SAFETY' || finishReason === 'IMAGE_SAFETY') {
-        throw new ApiError(422, 'سۈرەت تەسۋىرى بىخەتەرلىك سۈزگۈچى تەرىپىدىن رەت قىلىندى. تەسۋىرنى ئۆزگەرتىپ قايتا سىناڭ.');
-      }
-
-      const responseParts: { inlineData?: { data?: string; mimeType?: string }; thought?: boolean }[] =
-        result.candidates?.[0]?.content?.parts ?? [];
-      const image = responseParts.find((part) => !part.thought && part.inlineData)?.inlineData;
+      const steps: { type: string; content?: { type: string; data?: string; mime_type?: string }[] }[] = result.steps ?? [];
+      const image = steps.filter((step) => step.type === 'model_output')
+        .flatMap((step) => step.content ?? []).find((part) => part.type === 'image' && part.data);
       data = image?.data;
-      mediaType = image?.mimeType;
+      mediaType = image?.mime_type;
     } else {
       if (!options.openRouterApiKey) noProviderKey();
       actualModel = model;
@@ -222,6 +221,7 @@ export async function POST(req: NextRequest) {
       throw new ApiError(502, 'مۇلازىمېتىر ئىناۋەتلىك رەسىم قايتۇرمىدى.');
     }
 
+    recordGeneration('image', actualModel, provider);
     return NextResponse.json({
       imageUrl: `data:${mediaType};base64,${data}`,
       enhancedPrompt,

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import {
   Video,
@@ -21,8 +21,16 @@ import { useSettings } from '../../context/SettingsContext';
 import { ModelBadge } from '../../components/ModelBadge';
 import { IMAGE_ACCEPT, MAX_UPLOAD_BYTES } from '../../lib/media-limits';
 
+const videoLabels = {
+  ug: ['MP4 فىلىمى', 'MP4 ئۈچۈن 9:16 ياكى 16:9 نى تاللاپ، سېنارىيەنى قايتا ھاسىللاڭ.', 'Gemini Omni مودېلى ۋە ھەقلىق Gemini API رۇخسىتى كېرەك.', 'MP4 ھاسىللاش', 'فىلىم ھاسىللىنىۋاتىدۇ ۋە تەكشۈرۈلىۋاتىدۇ…', 'MP4 چۈشۈرۈش'],
+  en: ['MP4 video', 'For MP4, select 9:16 or 16:9 and generate a new storyboard.', 'Requires paid Gemini API access to Gemini Omni.', 'Generate MP4', 'Generating and reviewing the video…', 'Download MP4'],
+  ar: ['فيديو MP4', 'اختر 9:16 أو 16:9 وأعد إنشاء لوحة المشاهد لاستخدام MP4.', 'تتطلب هذه الميزة وصولاً مدفوعاً إلى Gemini Omni عبر واجهة Gemini API.', 'إنشاء MP4', 'يتم إنشاء الفيديو ومراجعته…', 'تنزيل MP4'],
+  tr: ['MP4 video', 'MP4 için 9:16 veya 16:9 seçip yeni bir çekim planı oluşturun.', 'Gemini Omni için ücretli Gemini API erişimi gerekir.', 'MP4 oluştur', 'Video oluşturuluyor ve inceleniyor…', 'MP4 indir'],
+};
+
 export default function AdVideoPage() {
-  const { t, selectedModels, openRouterApiKey, geminiApiKey, addHistory } = useSettings();
+  const { t, language, selectedModels, openRouterApiKey, geminiApiKey, addHistory } = useSettings();
+  const [videoTitle, ratioHint, accessHint, generateLabel, progressLabel, downloadLabel] = videoLabels[language];
 
   const [productName, setProductName] = useState('');
   const [productDesc, setProductDesc] = useState('');
@@ -34,6 +42,41 @@ export default function AdVideoPage() {
   const [storyboard, setStoryboard] = useState<any | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [videoInput, setVideoInput] = useState<{ productName: string; ratio: string; duration: string; image: string | null; prompt: string } | null>(null);
+  const [videoUrl, setVideoUrl] = useState('');
+  const [generatingVideo, setGeneratingVideo] = useState(false);
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const videoRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => () => videoRequest.current?.abort(), []);
+  useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl); }, [videoUrl]);
+
+  const generateVideo = async () => {
+    if (!videoInput || videoRequest.current) return;
+    const controller = new AbortController();
+    videoRequest.current = controller;
+    setGeneratingVideo(true);
+    setVideoError(null);
+    try {
+      const response = await fetch('/api/video/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...videoInput, geminiApiKey }),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'MP4 فىلىمى ھاسىللاش مەغلۇپ بولدى.');
+      }
+      const video = await response.blob();
+      if (!controller.signal.aborted) setVideoUrl(URL.createObjectURL(video));
+    } catch (error) {
+      if (!controller.signal.aborted) setVideoError(error instanceof Error ? error.message : 'MP4 فىلىمى ھاسىللاش مەغلۇپ بولدى.');
+    } finally {
+      videoRequest.current = null;
+      if (!controller.signal.aborted) setGeneratingVideo(false);
+    }
+  };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -54,11 +97,14 @@ export default function AdVideoPage() {
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!productName.trim() || loading) return;
+    if (!productName.trim() || loading || generatingVideo) return;
 
     setLoading(true);
     setError(null);
     setStoryboard(null);
+    setVideoInput(null);
+    setVideoUrl('');
+    setVideoError(null);
 
     try {
       const res = await fetch('/api/video', {
@@ -82,6 +128,7 @@ export default function AdVideoPage() {
       if (!res.ok) throw new Error(data.error || 'Failed to generate ad video storyboard');
 
       setStoryboard(data.storyboard);
+      setVideoInput({ productName, ratio, duration, image: imagePreview, prompt: data.storyboard.videoPromptVeo });
 
       // Save to history
       addHistory({
@@ -89,7 +136,7 @@ export default function AdVideoPage() {
         title: `ئىلان فىلىمى: ${productName}`,
         input: { productName, productDesc, style, ratio, duration },
         output: data.storyboard,
-        modelUsed: selectedModels.video,
+        modelUsed: data.model || selectedModels.video,
       });
     } catch (err: any) {
       setError(err.message || 'خاتالىق كۆرۈلدى');
@@ -98,7 +145,7 @@ export default function AdVideoPage() {
     }
   };
 
-  const copyScript = () => {
+  const copyScript = async () => {
     if (!storyboard) return;
     let textToCopy = '';
     if (typeof storyboard === 'string') {
@@ -120,9 +167,13 @@ export default function AdVideoPage() {
           .join('\n') +
         (storyboard.videoPromptVeo ? `\n\n🎥 سىن Prompt (Veo/Kling): ${storyboard.videoPromptVeo}` : '');
     }
-    navigator.clipboard.writeText(textToCopy);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError(t.copyFailed);
+    }
   };
 
   return (
@@ -137,7 +188,7 @@ export default function AdVideoPage() {
         <div>
           <span className="font-bold block">{t.humanFreeBadge}</span>
           <span className="text-[11px] opacity-80 mt-0.5 block">
-            پىلانغا ئۇيغۇن ھالدا، فىلىمدە ئادەم چىرايى ياكى بەدىنى تامامەن چىقىرىۋېتىلىپ، پەقەت مەھسۇلاتنىڭ ئۆزى، ماتېرىيالى ۋە كەسپىي يورۇقلۇق قۇرۇلمىسى سۈرەتكە ئېلىنىدۇ.
+            مەھسۇلاتلا بار سۈرەت ئىشلىتىڭ. MP4 ھاسىللاشتا پايدىلىنىش سۈرىتى بىلەن فىلىمنىڭ كادىرلىرى تەكشۈرۈلىدۇ.
           </span>
         </div>
       </div>
@@ -145,7 +196,7 @@ export default function AdVideoPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
         {/* Left Column: Form Inputs */}
-        <div className="lg:col-span-5 space-y-5 bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="lg:col-span-5 space-y-5 studio-card p-6">
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Clapperboard className="w-5 h-5 text-purple-500" />
@@ -205,6 +256,8 @@ export default function AdVideoPage() {
                 value={productName}
                 onChange={(e) => setProductName(e.target.value)}
                 placeholder={t.productNamePlaceholder}
+                aria-label={t.productNameLabel}
+                maxLength={200}
                 className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-500"
               />
             </div>
@@ -219,6 +272,8 @@ export default function AdVideoPage() {
                 value={productDesc}
                 onChange={(e) => setProductDesc(e.target.value)}
                 placeholder={t.productDescPlaceholder}
+                aria-label={t.productDescLabel}
+                maxLength={3000}
                 className="w-full p-3 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-500 resize-none"
               />
             </div>
@@ -249,16 +304,16 @@ export default function AdVideoPage() {
                   onChange={(e) => setDuration(e.target.value)}
                   className="w-full p-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none"
                 >
-                  <option value="5s">5 {t.duration5s}</option>
-                  <option value="8s">8 {t.duration8s}</option>
-                  <option value="15s">15 {t.duration15s}</option>
+                  <option value="5s">{t.duration5s}</option>
+                  <option value="8s">{t.duration8s}</option>
+                  <option value="15s">{t.duration15s}</option>
                 </select>
               </div>
             </div>
 
             <button
               type="submit"
-              disabled={loading || !productName.trim()}
+              disabled={loading || generatingVideo || !productName.trim()}
               className="w-full py-3.5 px-4 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 disabled:opacity-50 text-white font-semibold text-xs rounded-2xl shadow-lg shadow-purple-500/25 transition flex items-center justify-center gap-2"
             >
               {loading ? (
@@ -276,7 +331,7 @@ export default function AdVideoPage() {
           </form>
 
           {error && (
-            <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
+            <div role="alert" className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{error}</span>
             </div>
@@ -285,7 +340,7 @@ export default function AdVideoPage() {
 
         {/* Right Column: Storyboard & Shots Output */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm min-h-[460px]">
+          <div className="studio-card p-6 min-h-[460px]">
             
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -369,12 +424,33 @@ export default function AdVideoPage() {
                 {storyboard.videoPromptVeo && (
                   <div className="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs space-y-1">
                     <span className="font-semibold text-slate-700 dark:text-slate-300 block">
-                      Veo / Kling / MiniMax سىن مودېلى Prompty:
+                      فىلىم ھاسىللاش تەسۋىرى
                     </span>
                     <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
                       {storyboard.videoPromptVeo}
                     </p>
                   </div>
+                )}
+                {videoInput && (
+                  <section className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                    <h3 className="text-sm font-bold">{videoTitle}</h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      {videoInput.ratio === '1:1' ? ratioHint : accessHint}
+                    </p>
+                    {videoInput.ratio !== '1:1' && !videoUrl && (
+                      <button type="button" onClick={() => void generateVideo()} disabled={generatingVideo}
+                        className="rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                        {generatingVideo ? progressLabel : generateLabel}
+                      </button>
+                    )}
+                    {videoError && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{videoError}</p>}
+                    {videoUrl && (
+                      <>
+                        <video controls playsInline src={videoUrl} aria-label={videoTitle} className="max-h-96 w-full rounded-xl bg-black" />
+                        <a href={videoUrl} download="product-video.mp4" className="inline-block text-sm font-semibold text-purple-600 dark:text-purple-400">{downloadLabel}</a>
+                      </>
+                    )}
+                  </section>
                 )}
               </div>
             ) : (

@@ -26,6 +26,8 @@ import { IMAGE_ACCEPT, MAX_UPLOAD_BYTES } from '../../lib/media-limits';
 interface GeneratedItem {
   imageUrl: string;
   enhancedPrompt: string;
+  aspectRatio: string;
+  imageSize: string;
   model: string;
 }
 
@@ -87,9 +89,9 @@ export default function ImageStudioPage() {
   const [referenceImage, setReferenceImage] = useState<string | null>(null);
   const [referenceMimeType, setReferenceMimeType] = useState<string>('image/jpeg');
   const [loading, setLoading] = useState(false);
-  const [resultImage, setResultImage] = useState<string | null>(null);
-  const [resultModel, setResultModel] = useState<string | null>(null);
-  const [enhancedPrompt, setEnhancedPrompt] = useState<string | null>(null);
+  const [result, setResult] = useState<GeneratedItem | null>(null);
+  const resultImage = result?.imageUrl;
+  const enhancedPrompt = result?.enhancedPrompt;
   const [sessionGallery, setSessionGallery] = useState<GeneratedItem[]>([]);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -121,7 +123,8 @@ export default function ImageStudioPage() {
       setError('پەقەت JPG، PNG ياكى WEBP رەسىم يۈكلەڭ.');
       return;
     }
-    if (file.size > MAX_UPLOAD_BYTES) {
+    e.target.value = '';
+    if (!file.size || file.size > MAX_UPLOAD_BYTES) {
       setError('پايدىلىنىش رەسىمى ئەڭ كۆپ 3 MB بولۇشى كېرەك.');
       return;
     }
@@ -133,6 +136,7 @@ export default function ImageStudioPage() {
         setError(null);
       }
     };
+    reader.onerror = () => setError('رەسىم ھۆججىتىنى ئوقۇغىلى بولمىدى.');
     reader.readAsDataURL(file);
   };
 
@@ -161,7 +165,10 @@ export default function ImageStudioPage() {
     if (!res.ok) {
       throw new Error(data.error || 'رەسىم ھاسىل قىلىش مەغلۇپ بولدى.');
     }
-    return data as { imageUrl: string; enhancedPrompt: string; model: string };
+    if (!/^data:image\/(?:png|jpeg|webp);base64,/.test(data.imageUrl ?? '')) {
+      throw new Error('ئىناۋەتلىك رەسىم قايتۇرۇلمىدى.');
+    }
+    return { ...data, aspectRatio, imageSize } as GeneratedItem;
   };
 
   const runGeneration = async () => {
@@ -169,16 +176,13 @@ export default function ImageStudioPage() {
 
     setLoading(true);
     setError(null);
-    setResultImage(null);
-    setResultModel(null);
-    setEnhancedPrompt(null);
 
     try {
       const results = await Promise.allSettled(
         Array.from({ length: imageCount }, () => requestSingleImage()),
       );
       const successes = results
-        .filter((r): r is PromiseFulfilledResult<{ imageUrl: string; enhancedPrompt: string; model: string }> => r.status === 'fulfilled')
+        .filter((r): r is PromiseFulfilledResult<GeneratedItem> => r.status === 'fulfilled')
         .map((r) => r.value);
 
       if (successes.length === 0) {
@@ -187,9 +191,10 @@ export default function ImageStudioPage() {
       }
 
       const primary = successes[0];
-      setResultImage(primary.imageUrl);
-      setResultModel(primary.model);
-      setEnhancedPrompt(primary.enhancedPrompt);
+      setResult(primary);
+      if (successes.length !== imageCount) {
+        setError(t.partialImages.replace('{completed}', String(successes.length)).replace('{requested}', String(imageCount)));
+      }
       setSessionGallery((prev) => [...successes, ...prev].slice(0, 8));
 
       const thumbnailUrl = await createThumbnailDataUrl(primary.imageUrl);
@@ -252,7 +257,7 @@ export default function ImageStudioPage() {
   return (
     <div className="space-y-6">
       {/* Studio Mode Tabs */}
-      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-sm w-fit">
+      <div className="flex flex-wrap items-center gap-2 p-1.5 studio-strip w-fit">
         <button
           type="button"
           onClick={() => setActiveStudioTab('brand')}
@@ -263,10 +268,7 @@ export default function ImageStudioPage() {
           }`}
         >
           <Stamp className="w-4 h-4" />
-          <span>ئەلھايات — دورا ماركىسى ۋە ئىلان ستۇدىيەسى</span>
-          <span className="px-1.5 py-0.5 text-[10px] rounded-md bg-amber-400/20 text-amber-200 border border-amber-300/30">
-            يېڭى
-          </span>
+          <span>مەھسۇلات ماركىسى ۋە ئىلان ستۇدىيەسى</span>
         </button>
         <button
           type="button"
@@ -305,7 +307,7 @@ export default function ImageStudioPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Controls Column */}
-        <div className="lg:col-span-5 space-y-5 bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="lg:col-span-5 space-y-5 studio-card p-6">
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-pink-500" />
@@ -341,6 +343,8 @@ export default function ImageStudioPage() {
               </label>
               <textarea
                 rows={4}
+                aria-label={t.imagePromptLabel}
+                maxLength={2000}
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder={t.imagePromptPlaceholder}
@@ -391,7 +395,7 @@ export default function ImageStudioPage() {
               />
               {isPollinations ? (
                 <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 text-[11px] text-slate-500 dark:text-slate-400">
-                  ھەقسىز Pollinations مودېلى پەقەت تېكىستتىن رەسىم ياسايدۇ. رەسىم تەھرىرلەش ئۈچۈن ئۈستىدىن Gemini مودېلىنى تاللاڭ.
+                  بۇ Pollinations مودېلى تېكىستتىن رەسىم ياسايدۇ. رەسىم تەھرىرلەش ئۈچۈن Gemini مودېلىنى تاللاڭ.
                 </div>
               ) : referenceImage ? (
                 <div className="flex items-center gap-3 p-2.5 rounded-xl border border-pink-300 dark:border-pink-800 bg-pink-50/40 dark:bg-pink-950/20">
@@ -519,6 +523,7 @@ export default function ImageStudioPage() {
               </label>
               <input
                 type="text"
+                maxLength={500}
                 value={negativePrompt}
                 onChange={(e) => setNegativePrompt(e.target.value)}
                 placeholder="مەسىلەن: تۇمان، تېكىست، لوگو..."
@@ -546,7 +551,7 @@ export default function ImageStudioPage() {
             </button>
 
             {error && (
-              <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs space-y-2">
+              <div role="alert" className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs space-y-2">
                 <div className="flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 flex-shrink-0" />
                   <span>{error}</span>
@@ -560,7 +565,7 @@ export default function ImageStudioPage() {
                     }}
                     className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition"
                   >
-                    ھەقسىز مودېلغا (Pollinations Flux) ئالماشتۇرۇش
+                    Pollinations Flux غا ئالماشتۇرۇش
                   </button>
                 )}
               </div>
@@ -570,14 +575,14 @@ export default function ImageStudioPage() {
 
         {/* Output & Preview Column */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm min-h-[460px] flex flex-col justify-between">
+          <div className="studio-card p-6 min-h-[460px] flex flex-col justify-between">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100 dark:border-slate-800">
               <h3 className="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2 flex-wrap">
                 <ImageIcon className="w-4 h-4 text-pink-500" />
                 <span>{t.imageResultTitle}</span>
-                {resultModel && (
+                {result && (
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                    {resultModel} · {aspectRatio} · {imageSize}
+                    {result.model} · {result.aspectRatio} · {result.imageSize}
                   </span>
                 )}
               </h3>
@@ -596,7 +601,7 @@ export default function ImageStudioPage() {
                       type="button"
                       onClick={() => {
                         setReferenceImage(resultImage);
-                        setReferenceMimeType('image/png');
+                        setReferenceMimeType(resultImage.slice('data:'.length, resultImage.indexOf(';')));
                       }}
                       className="text-xs font-semibold px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 border border-indigo-200 dark:border-indigo-800 transition"
                     >
@@ -656,7 +661,7 @@ export default function ImageStudioPage() {
                       src={resultImage}
                       alt={prompt}
                       onError={() => {
-                        setResultImage(null);
+                        setResult(null);
                         setError('ھاسىللانغان رەسىمنى ئاچقىلى بولمىدى.');
                       }}
                       className="rounded-xl shadow-lg object-contain max-h-[480px] max-w-full h-auto w-auto border border-slate-200 dark:border-slate-800 cursor-zoom-in transition group-hover:brightness-95"
@@ -693,9 +698,7 @@ export default function ImageStudioPage() {
                       key={`${item.imageUrl.slice(-16)}-${idx}`}
                       type="button"
                       onClick={() => {
-                        setResultImage(item.imageUrl);
-                        setResultModel(item.model);
-                        setEnhancedPrompt(item.enhancedPrompt);
+                        setResult(item);
                       }}
                       className={`rounded-xl overflow-hidden border-2 transition ${
                         resultImage === item.imageUrl

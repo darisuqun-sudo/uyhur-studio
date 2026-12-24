@@ -6,7 +6,6 @@ import {
   LayoutDashboard,
   Cpu,
   Users,
-  Key,
   Database,
   Activity,
   ShieldCheck,
@@ -22,18 +21,16 @@ import {
   UserX,
   Lock,
   Unlock,
-  Eye,
-  EyeOff,
   Download,
-  ExternalLink,
   X,
   ArrowRight,
 } from 'lucide-react';
-import { useSettings } from '../../context/SettingsContext';
 import { useAuth } from '../../context/AuthContext';
-import { DEFAULT_MODELS } from '../../lib/constants';
+import { DEFAULT_MODELS, DEFAULT_SELECTED_MODELS } from '../../lib/constants';
 import type { UserProfile } from '../../lib/supabase';
-import { FeatureCategory, HistoryItem } from '../../types';
+import type { FeatureCategory, HistoryItem } from '../../types';
+
+type GenerationLog = Pick<HistoryItem, 'id' | 'type' | 'title' | 'timestamp' | 'modelUsed'>;
 
 async function adminRequest(body?: Record<string, unknown>, offset = 0) {
   const response = await fetch(`/api/admin/data?offset=${offset}`, {
@@ -46,24 +43,19 @@ async function adminRequest(body?: Record<string, unknown>, offset = 0) {
 }
 
 export default function AdminDashboardPage() {
-  const {
-    selectedModels,
-    setModelForCategory,
-    resetDefaultModels,
-    customModels,
-    setCustomModelForCategory,
-    openRouterApiKey,
-    setOpenRouterApiKey,
-    geminiApiKey,
-    setGeminiApiKey,
-    history,
-    clearHistory,
-    removeHistoryItem,
-  } = useSettings();
+  const [selectedModels, setSelectedModels] = useState(DEFAULT_SELECTED_MODELS);
+  const [modelsLoaded, setModelsLoaded] = useState(false);
+  const [customModels, setCustomModels] = useState<Partial<Record<FeatureCategory, string>>>({});
+  const setModelForCategory = (key: FeatureCategory, model: string) => {
+    setSelectedModels((current) => ({ ...current, [key]: model }));
+  };
+  const setCustomModelForCategory = (key: FeatureCategory, model: string) => {
+    setCustomModels((current) => ({ ...current, [key]: model }));
+  };
 
   const { isAdmin, isCheckingAdmin, verifyAdminPin, lockAdminSession } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'models' | 'users' | 'keys' | 'logs'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'models' | 'users' | 'logs'>('overview');
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [totalUsers, setTotalUsers] = useState<number | null>(null);
@@ -79,16 +71,6 @@ export default function AdminDashboardPage() {
   const [pinError, setPinError] = useState<string | null>(null);
   const [isVerifyingPin, setIsVerifyingPin] = useState(false);
 
-  // API keys local editing & verification state
-  const [localOpenRouterKey, setLocalOpenRouterKey] = useState(openRouterApiKey);
-  const [localGeminiKey, setLocalGeminiKey] = useState(geminiApiKey);
-  const [showOpenRouterKey, setShowOpenRouterKey] = useState(false);
-  const [showGeminiKey, setShowGeminiKey] = useState(false);
-  const [testingKeys, setTestingKeys] = useState(false);
-  const [keyTestResults, setKeyTestResults] = useState<{
-    openRouter?: { valid: boolean; message: string };
-    gemini?: { valid: boolean; message: string };
-  } | null>(null);
   const [isSyncingModels, setIsSyncingModels] = useState(false);
 
   // New user form modal state
@@ -98,25 +80,22 @@ export default function AdminDashboardPage() {
   const [newUserFullName, setNewUserFullName] = useState('');
 
   // Audit logs state
-  const [remoteLogs, setRemoteLogs] = useState<HistoryItem[]>([]);
+  const [remoteLogs, setRemoteLogs] = useState<GenerationLog[]>([]);
   const [logSearchQuery, setLogSearchQuery] = useState('');
   const [logCategoryFilter, setLogCategoryFilter] = useState<string>('all');
-
-  useEffect(() => {
-    setLocalOpenRouterKey(openRouterApiKey);
-  }, [openRouterApiKey]);
-
-  useEffect(() => {
-    setLocalGeminiKey(geminiApiKey);
-  }, [geminiApiKey]);
 
   const fetchUsers = useCallback(async (offset = 0) => {
     setIsLoadingUsers(true);
     try {
-      const { users, logs, totalUsers } = await adminRequest(undefined, offset);
+      const { users, logs, models, totalUsers } = await adminRequest(undefined, offset);
       setUsersList((current) => offset ? [...current, ...users] : users);
       setTotalUsers(totalUsers);
-      if (!offset) setRemoteLogs(logs);
+      if (!offset) {
+        setRemoteLogs(logs);
+        setSelectedModels(models);
+        setCustomModels({});
+        setModelsLoaded(true);
+      }
     } catch (error) {
       setErrorAlert(error instanceof Error ? error.message : 'ساندانغا ئۇلىنىش مەغلۇپ بولدى.');
     } finally {
@@ -125,7 +104,14 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (isAdmin) void fetchUsers();
+    if (isAdmin) {
+      void fetchUsers();
+    } else {
+      setUsersList([]);
+      setRemoteLogs([]);
+      setTotalUsers(null);
+      setModelsLoaded(false);
+    }
   }, [isAdmin, fetchUsers]);
 
   const showNotification = (msg: string) => {
@@ -217,42 +203,6 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleSaveMasterKeys = (e: React.FormEvent) => {
-    e.preventDefault();
-    setOpenRouterApiKey(localOpenRouterKey.trim());
-    setGeminiApiKey(localGeminiKey.trim());
-    showNotification('بۇ توركۆرگۈچنىڭ API ئاچقۇچلىرى ساقلاندى.');
-  };
-
-  const handleVerifyKeys = async () => {
-    if (!localOpenRouterKey.trim() && !localGeminiKey.trim()) {
-      showErrorNotification('سىناش ئۈچۈن ئالدى بىلەن OpenRouter ياكى Gemini API ئاچقۇچىنى كىرگۈزۈڭ.');
-      return;
-    }
-    setTestingKeys(true);
-    setKeyTestResults(null);
-    try {
-      const res = await fetch('/api/verify-keys', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          openRouterApiKey: localOpenRouterKey.trim(),
-          geminiApiKey: localGeminiKey.trim(),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      setKeyTestResults(data.results || {});
-      showNotification('API ئاچقۇچ تەكشۈرۈش تاماملاندى.');
-    } catch {
-      setKeyTestResults({
-        openRouter: { valid: false, message: 'تور ئۇلىنىشى مەغلۇپ بولدى' },
-      });
-    } finally {
-      setTestingKeys(false);
-    }
-  };
-
   const filteredUsers = usersList.filter((u) => {
     const matchRole = userRoleFilter === 'all' || u.role === userRoleFilter;
     const q = searchUserQuery.toLowerCase();
@@ -263,26 +213,14 @@ export default function AdminDashboardPage() {
     return matchRole && matchQuery;
   });
 
-  // Combine local history + remote logs without duplicates
-  const combinedLogs = React.useMemo(() => {
-    const map = new Map<string, HistoryItem>();
-    for (const item of [...history, ...remoteLogs]) {
-      if (!map.has(item.id)) {
-        map.set(item.id, item);
-      }
-    }
-    return Array.from(map.values()).sort((a, b) => b.timestamp - a.timestamp);
-  }, [history, remoteLogs]);
-
-  const filteredLogs = combinedLogs.filter((item) => {
+  const filteredLogs = remoteLogs.filter((item) => {
     const matchCat = logCategoryFilter === 'all' || item.type === logCategoryFilter;
     if (!matchCat) return false;
     if (!logSearchQuery.trim()) return true;
     const q = logSearchQuery.toLowerCase();
     return (
       item.title?.toLowerCase().includes(q) ||
-      item.modelUsed?.toLowerCase().includes(q) ||
-      (typeof item.output === 'string' && item.output.toLowerCase().includes(q))
+      item.modelUsed?.toLowerCase().includes(q)
     );
   });
 
@@ -319,7 +257,7 @@ export default function AdminDashboardPage() {
 
   const handleLockAdmin = async () => {
     setEnteredPin('');
-    await lockAdminSession();
+    if (!(await lockAdminSession())) showErrorNotification('باشقۇرۇش بېتىنى قۇلۇپلاش مەغلۇپ بولدى. قايتا سىناڭ.');
   };
 
   if (isCheckingAdmin) {
@@ -459,7 +397,6 @@ export default function AdminDashboardPage() {
           { id: 'overview', label: '📊 ئومۇمىي كۆرسەتكۈچ (Overview)', icon: Activity },
           { id: 'models', label: '🧠 مودېللارنى باشقۇرۇش (AI Models)', icon: Cpu },
           { id: 'users', label: '👥 تىزىملاتقان ئەزالار (Users & Supabase)', icon: Users },
-          { id: 'keys', label: '🔑 API ۋە سىستېما تەڭشىكى', icon: Key },
           { id: 'logs', label: '📜 مەشغۇلات تارىخ خاتىرىسى (Audit Logs)', icon: Database },
         ].map((tab) => {
           const Icon = tab.icon;
@@ -498,8 +435,8 @@ export default function AdminDashboardPage() {
               },
               {
                 title: 'يېقىنقى مەشغۇلات خاتىرىلىرى',
-                value: combinedLogs.length.toString(),
-                sub: `يېقىنقى خاتىرىلەر: ${combinedLogs.length} دانە`,
+                value: remoteLogs.length.toString(),
+                sub: `يېقىنقى خاتىرىلەر: ${remoteLogs.length} دانە`,
                 icon: Sparkles,
                 color: 'from-pink-500 to-rose-600',
                 targetTab: 'logs' as const,
@@ -518,12 +455,13 @@ export default function AdminDashboardPage() {
                 sub: 'Supabase',
                 icon: Database,
                 color: 'from-emerald-500 to-teal-600',
-                targetTab: 'keys' as const,
+                targetTab: 'users' as const,
               },
             ].map((card, idx) => {
               const Icon = card.icon;
               return (
-                <div
+                <button
+                  type="button"
                   key={idx}
                   onClick={() => setActiveTab(card.targetTab)}
                   className="p-6 rounded-3xl bg-white dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3 relative overflow-hidden group hover:border-blue-500/40 cursor-pointer transition"
@@ -546,7 +484,7 @@ export default function AdminDashboardPage() {
                   <div className="text-[11px] text-slate-400 flex items-center gap-1">
                     <span>{card.sub}</span>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -650,19 +588,20 @@ export default function AdminDashboardPage() {
               <button
                 type="button"
                 onClick={() => {
-                  resetDefaultModels();
-                  showNotification('بارلىق بۆلەكلەرگە Gemini 3.8 Flash بېكىتىلدى!');
+                  setSelectedModels(DEFAULT_SELECTED_MODELS);
+                  setCustomModels({});
+                  showNotification('سۈكۈتتىكى مودېللار تاللاندى. تەتبىقلاش ئۈچۈن ساقلاڭ.');
                 }}
                 className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-500/20 transition flex items-center gap-1.5"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>بارلىق تۈرلەرگە Gemini 3.8 Flash نى تەتبىقلاش</span>
+                <span>سۈكۈتتىكى مودېللارنى ئەسلىگە قايتۇرۇش</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleSyncModelsToSupabase}
-                disabled={isSyncingModels}
+                disabled={isSyncingModels || !modelsLoaded}
                 className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs shadow-md shadow-emerald-500/20 transition flex items-center gap-1.5"
               >
                 <Save className="w-3.5 h-3.5" />
@@ -675,7 +614,7 @@ export default function AdminDashboardPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {categories.map((cat) => {
               const currentModel = selectedModels[cat.key];
-              const presets = DEFAULT_MODELS[cat.key] || [];
+              const presets = DEFAULT_MODELS[cat.key].filter((model) => !model.id.startsWith('browser'));
               const isCustomSelected = !presets.some((m) => m.id === currentModel);
 
               return (
@@ -920,197 +859,13 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* TAB 4: API KEYS & SYSTEM SETTINGS */}
-      {activeTab === 'keys' && (
-        <div className="space-y-6">
-          <form
-            onSubmit={handleSaveMasterKeys}
-            className="p-6 rounded-3xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5"
-          >
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Key className="w-4 h-4 text-purple-500" />
-                <span>بۇ توركۆرگۈچنىڭ API ئاچقۇچلىرى</span>
-              </h3>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleVerifyKeys}
-                  disabled={testingKeys}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition flex items-center gap-1.5 disabled:opacity-50"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-purple-500" />
-                  <span>{testingKeys ? 'تەكشۈرۈلۈۋاتىدۇ...' : 'ئاچقۇچ ئۇلىنىشىنى سىناش'}</span>
-                </button>
-
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition flex items-center gap-1.5"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>ئاچقۇچلارنى ساقلاش</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    OpenRouter API Key
-                  </label>
-                  <a
-                    href="https://openrouter.ai/settings/keys"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[11px] text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-1"
-                  >
-                    <span>ئاچقۇچ ئېلىش</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                </div>
-                <div className="relative">
-                  <input
-                    type={showOpenRouterKey ? 'text' : 'password'}
-                    value={localOpenRouterKey}
-                    onChange={(e) => setLocalOpenRouterKey(e.target.value)}
-                    placeholder="sk-or-v1-..."
-                    className="w-full px-3.5 py-2.5 pe-10 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono outline-none focus:ring-2 focus:ring-purple-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowOpenRouterKey(!showOpenRouterKey)}
-                    className="absolute top-1/2 -translate-y-1/2 end-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                  >
-                    {showOpenRouterKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Google Gemini API Key
-                  </label>
-                  <a
-                    href="https://aistudio.google.com/app/apikey"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[11px] text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
-                  >
-                    <span>Google AI Studio</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                </div>
-                <div className="relative">
-                  <input
-                    type={showGeminiKey ? 'text' : 'password'}
-                    value={localGeminiKey}
-                    onChange={(e) => setLocalGeminiKey(e.target.value)}
-                    placeholder="AIzaSy..."
-                    className="w-full px-3.5 py-2.5 pe-10 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowGeminiKey(!showGeminiKey)}
-                    className="absolute top-1/2 -translate-y-1/2 end-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                  >
-                    {showGeminiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {keyTestResults && (
-              <div className="flex flex-col sm:flex-row gap-3 text-xs pt-1">
-                {keyTestResults.openRouter && (
-                  <div
-                    className={`px-3.5 py-2 rounded-xl border flex items-center gap-2 ${
-                      keyTestResults.openRouter.valid
-                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                        : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
-                    }`}
-                  >
-                    <span>OpenRouter: {keyTestResults.openRouter.message}</span>
-                  </div>
-                )}
-                {keyTestResults.gemini && (
-                  <div
-                    className={`px-3.5 py-2 rounded-xl border flex items-center gap-2 ${
-                      keyTestResults.gemini.valid
-                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                        : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
-                    }`}
-                  >
-                    <span>Gemini: {keyTestResults.gemini.message}</span>
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="p-5 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/50 space-y-4">
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <span className="font-bold text-sm text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-emerald-500" />
-                  <span>Supabase ساندان ئۇلىنىشى (تولۇق ئۇلانغان)</span>
-                </span>
-                <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>STATUS: Healthy</span>
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200/50 dark:border-emerald-900/30">
-                  <span className="text-[10px] text-slate-400 block mb-0.5">تۈر نامى (Project Name)</span>
-                  <strong className="text-slate-800 dark:text-slate-200 font-sans font-semibold">
-                    minngyardamqim-apps
-                  </strong>
-                </div>
-
-                <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200/50 dark:border-emerald-900/30">
-                  <span className="text-[10px] text-slate-400 block mb-0.5">رايون (Region)</span>
-                  <strong className="text-slate-800 dark:text-slate-200 font-sans font-semibold">
-                    North Europe (Stockholm) [eu-north-1]
-                  </strong>
-                </div>
-
-                <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200/50 dark:border-emerald-900/30 sm:col-span-2 lg:col-span-1">
-                  <span className="text-[10px] text-slate-400 block mb-0.5">ساندان ئادرېسى (Project URL)</span>
-                  <strong className="text-emerald-600 dark:text-emerald-400 font-mono text-[11px] select-all break-all">
-                    {process.env.NEXT_PUBLIC_SUPABASE_URL || '—'}
-                  </strong>
-                </div>
-              </div>
-
-              <div className="pt-2">
-                <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 flex-wrap gap-2">
-                  <span>
-                    ساندان جەدۋەل قۇرۇلمىسى: <code className="text-blue-500 font-mono">supabase/schema.sql</code>
-                  </span>
-                  <a
-                    href="https://supabase.com/dashboard/projects"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-blue-600 dark:text-blue-400 hover:underline font-bold text-xs"
-                  >
-                    Supabase SQL باشقۇرۇش كۆزنىكىنى ئېچىش ↗
-                  </a>
-                </div>
-              </div>
-            </div>
-          </form>
-        </div>
-      )}
-
       {/* TAB 5: AUDIT LOGS */}
       {activeTab === 'logs' && (
         <div className="bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
           <div className="flex items-center justify-between flex-wrap gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
             <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Database className="w-4 h-4 text-blue-500" />
-              <span>نەق مەيدان مەشغۇلات ۋە تەلەپ خاتىرىسى (Live Audit Stream)</span>
+              <span>يېقىنقى مۇلازىمېتىر مەشغۇلات خاتىرىلىرى</span>
             </h3>
 
             <div className="flex items-center gap-2 flex-wrap">
@@ -1138,21 +893,10 @@ export default function AdminDashboardPage() {
                 ))}
               </select>
 
-              {history.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (confirm('يەرلىك مەشغۇلات خاتىرىسىنى تازىلامسىز؟')) {
-                      clearHistory();
-                      showNotification('مەشغۇلات خاتىرىسى تازىلاندى.');
-                    }
-                  }}
-                  className="px-3 py-1.5 rounded-xl border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-semibold transition flex items-center gap-1"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>تازىلاش</span>
-                </button>
-              )}
+              <button type="button" onClick={() => void fetchUsers()} disabled={isLoadingUsers}
+                className="rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs">
+                يېڭىلاش
+              </button>
             </div>
           </div>
 
@@ -1183,14 +927,6 @@ export default function AdminDashboardPage() {
                     <span className="text-[10px] text-slate-400 font-mono">
                       {new Date(item.timestamp).toLocaleString()}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => removeHistoryItem(item.id)}
-                      className="p-1.5 text-slate-400 hover:text-red-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-900 transition"
-                      title="بۇ خاتىرىنى ئۆچۈرۈش"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
                   </div>
                 </div>
               ))

@@ -27,7 +27,8 @@ export default function ChatPage() {
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messageListRef = useRef<HTMLDivElement>(null);
+  const requestRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     setMessages((prev) => {
@@ -52,6 +53,7 @@ export default function ChatPage() {
 
   useEffect(() => {
     return () => {
+      requestRef.current?.abort();
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
@@ -59,8 +61,9 @@ export default function ChatPage() {
   }, []);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    const list = messageListRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [messages, loading]);
 
   const personas = [
     { id: 'assistant', label: t.chatAssistantRole },
@@ -71,7 +74,9 @@ export default function ChatPage() {
 
   const handleSend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!input.trim() || loading) return;
+    if (!input.trim() || requestRef.current) return;
+    const request = new AbortController();
+    requestRef.current = request;
 
     const userMsg: ChatMessage = {
       id: Math.random().toString(36).substring(2, 9),
@@ -98,13 +103,20 @@ export default function ChatPage() {
           'You are a creative writer and poet. Express thoughts with artistic flair, vivid metaphors, and literary elegance.',
       };
 
-      const apiMessages = [
-        { role: 'system', content: systemInstructionMap[persona] || systemInstructionMap.assistant },
-        ...newMessages.map((m) => ({ role: m.role, content: m.content })),
-      ];
+      const context: Pick<ChatMessage, 'role' | 'content'>[] = [];
+      const encoder = new TextEncoder();
+      let remaining = 200 * 1024;
+      for (const { role, content } of newMessages.filter((message) => message.id !== 'welcome').slice(-24).reverse()) {
+        const message = { role, content: content.slice(0, 12_000) };
+        remaining -= encoder.encode(JSON.stringify(message)).length + 1;
+        if (remaining < 0) break;
+        context.unshift(message);
+      }
+      const apiMessages = [{ role: 'system', content: systemInstructionMap[persona] || systemInstructionMap.assistant }, ...context];
 
       const res = await fetch('/api/chat', {
         method: 'POST',
+        signal: request.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages: apiMessages,
@@ -116,6 +128,7 @@ export default function ChatPage() {
       });
 
       const data = await res.json();
+      if (request.signal.aborted) return;
       if (!res.ok) throw new Error(data.error || 'Chat request failed');
 
       const botMsg: ChatMessage = {
@@ -133,30 +146,44 @@ export default function ChatPage() {
         type: 'chat',
         title: userMsg.content.slice(0, 35) + '...',
         input: userMsg.content,
-        output: data.reply.slice(0, 80) + '...',
-        modelUsed: selectedModels.chat,
+        output: data.reply,
+        modelUsed: data.model || selectedModels.chat,
       });
     } catch (err: any) {
+      if (request.signal.aborted) return;
       setError(err.message || 'خاتالىق كۆرۈلدى');
+      setMessages((current) => current.filter((message) => message.id !== userMsg.id));
+      setInput((current) => current || userMsg.content);
     } finally {
-      setLoading(false);
+      if (requestRef.current === request) {
+        requestRef.current = null;
+        setLoading(false);
+      }
     }
   };
 
-  const handleCopy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+  const handleCopy = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      setError(t.copyFailed);
+    }
   };
 
   const handleSpeak = (text: string) => {
-    if (typeof window === 'undefined') return;
+    if (!('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     window.speechSynthesis.speak(utterance);
   };
 
   const handleClear = () => {
+    requestRef.current?.abort();
+    requestRef.current = null;
+    setLoading(false);
+    setError(null);
     setMessages([
       {
         id: 'welcome',
@@ -169,14 +196,14 @@ export default function ChatPage() {
   };
 
   return (
-    <div className="space-y-6 flex flex-col h-[calc(100vh-140px)]">
+    <div className="flex min-h-[28rem] h-[calc(100dvh-7rem)] flex-col gap-4 sm:gap-6">
       
       {/* Model Selector Badge */}
       <ModelBadge category="chat" />
 
       {/* Persona Strip & Clear Bar */}
-      <div className="flex items-center justify-between bg-white dark:bg-slate-900/80 p-3 px-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex-wrap gap-2">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="flex items-center justify-between studio-strip p-3 px-4 flex-wrap gap-2">
+        <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto pb-1">
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">
             رول:
           </span>
@@ -206,7 +233,7 @@ export default function ChatPage() {
       </div>
 
       {/* Messages Scroll Area */}
-      <div className="flex-1 overflow-y-auto bg-white dark:bg-slate-900/80 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 space-y-5 shadow-sm">
+      <div ref={messageListRef} role="log" className="min-h-0 flex-1 overflow-y-auto studio-card p-3 sm:p-6 space-y-5">
         {messages.map((msg) => {
           const isUser = msg.role === 'user';
           return (
@@ -278,11 +305,10 @@ export default function ChatPage() {
           </div>
         )}
 
-        <div ref={messagesEndRef} />
       </div>
 
       {error && (
-        <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
+        <div role="alert" className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{error}</span>
         </div>
@@ -295,10 +321,12 @@ export default function ChatPage() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder={t.chatPlaceholder}
+          maxLength={12000}
           className="w-full py-4 pe-14 ps-5 text-xs sm:text-sm rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-md focus:ring-2 focus:ring-blue-500 outline-none"
         />
         <button
           type="submit"
+          aria-label={t.send}
           disabled={loading || !input.trim()}
           className="absolute end-2 top-2 bottom-2 px-3.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white rounded-xl shadow-sm transition flex items-center justify-center"
         >

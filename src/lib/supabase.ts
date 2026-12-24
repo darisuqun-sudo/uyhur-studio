@@ -1,12 +1,14 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 
 export const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const anonKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 function createBrowserClient(): SupabaseClient | null {
   if (typeof window === 'undefined' || !supabaseUrl || !anonKey) return null;
   try {
-    if (new URL(supabaseUrl).protocol !== 'https:' && new URL(supabaseUrl).hostname !== 'localhost') return null;
+    const endpoint = new URL(supabaseUrl);
+    const isLoopback = ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname);
+    if (endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && isLoopback)) return null;
     return createClient(supabaseUrl, anonKey);
   } catch {
     return null;

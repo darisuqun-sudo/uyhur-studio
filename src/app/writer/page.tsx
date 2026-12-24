@@ -84,11 +84,15 @@ export default function WriterPage() {
     }
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!outputText) return;
-    navigator.clipboard.writeText(outputText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(outputText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError(t.copyFailed);
+    }
   };
 
   const handleSpeak = () => {
@@ -105,7 +109,7 @@ export default function WriterPage() {
       <ModelBadge category="writer" />
 
       {/* Mode Selector Ribbon */}
-      <div className="bg-white dark:bg-slate-900/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
+      <div className="studio-strip p-4 space-y-2">
         <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2">
           <PenTool className="w-4 h-4 text-purple-500" />
           <span>تەھرىرلەش ۋە ئىجادىيەت مەقسىتى:</span>
@@ -137,7 +141,7 @@ export default function WriterPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         
         {/* Left Input Box */}
-        <div className="bg-white dark:bg-slate-900/80 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between min-h-[420px]">
+        <div className="studio-card p-5 flex flex-col justify-between min-h-[420px]">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <span className="text-xs font-bold text-slate-800 dark:text-white">
@@ -151,6 +155,8 @@ export default function WriterPage() {
             <textarea
               rows={12}
               value={inputText}
+              maxLength={20000}
+              aria-label={t.featureWriterTitle}
               onChange={(e) => setInputText(e.target.value)}
               placeholder="بۇ يەرگە تەكشۈرمەكچى، پىششىقلىماقچى ياكى كېڭەيتمەكچى بولغان ئۇيغۇرچە يېزىقنى كىرگۈزۈڭ..."
               className="w-full mt-3 p-2 bg-transparent text-slate-900 dark:text-slate-100 text-sm leading-relaxed border-none outline-none resize-none"
@@ -179,7 +185,7 @@ export default function WriterPage() {
         </div>
 
         {/* Right Output Box */}
-        <div className="bg-white dark:bg-slate-900/80 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between min-h-[420px]">
+        <div className="studio-card p-5 flex flex-col justify-between min-h-[420px]">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <span className="text-xs font-bold text-slate-800 dark:text-white">
@@ -230,7 +236,7 @@ export default function WriterPage() {
       </div>
 
       {error && (
-        <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
+        <div role="alert" className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{error}</span>
         </div>

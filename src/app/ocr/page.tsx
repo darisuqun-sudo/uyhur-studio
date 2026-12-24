@@ -39,7 +39,10 @@ export default function OcrPage() {
     }
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') setImagePreview(reader.result);
+      if (typeof reader.result === 'string') {
+        setImagePreview(reader.result);
+        setExtractedText(null);
+      }
     };
     reader.onerror = () => setError('رەسىم ھۆججىتىنى ئوقۇغىلى بولمىدى.');
     reader.readAsDataURL(file);
@@ -74,7 +77,7 @@ export default function OcrPage() {
         title: `تېكىست تونۇش (OCR): ${data.text.slice(0, 30)}...`,
         input: 'Image document',
         output: data.text,
-        modelUsed: selectedModels.ocr,
+        modelUsed: data.model || selectedModels.ocr,
       });
     } catch (err: any) {
       setError(err.message || 'خاتالىق كۆرۈلدى');
@@ -83,15 +86,19 @@ export default function OcrPage() {
     }
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!extractedText) return;
-    navigator.clipboard.writeText(extractedText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(extractedText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError(t.copyFailed);
+    }
   };
 
   const handleSpeak = () => {
-    if (!extractedText || typeof window === 'undefined') return;
+    if (!extractedText || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(extractedText);
     window.speechSynthesis.speak(utterance);
@@ -106,7 +113,7 @@ export default function OcrPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
         {/* Left Column: Image Upload & Preview */}
-        <div className="lg:col-span-5 space-y-5 bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="lg:col-span-5 space-y-5 studio-card p-6">
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <ScanText className="w-5 h-5 text-indigo-500" />
@@ -176,7 +183,7 @@ export default function OcrPage() {
           </button>
 
           {error && (
-            <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
+            <div role="alert" className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{error}</span>
             </div>
@@ -185,7 +192,7 @@ export default function OcrPage() {
 
         {/* Right Column: Extracted Text & Actions */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm min-h-[460px] flex flex-col justify-between">
+          <div className="studio-card p-6 min-h-[460px] flex flex-col justify-between">
             
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 flex-wrap gap-2">

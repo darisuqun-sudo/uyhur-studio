@@ -18,6 +18,7 @@ import Link from 'next/link';
 import { useSettings } from '../../context/SettingsContext';
 import { ModelBadge } from '../../components/ModelBadge';
 import { MAX_UPLOAD_BYTES } from '../../lib/media-limits';
+import { isBrowserModel } from '../../lib/constants';
 import { containsNonArabicLetters, convertToUyghurArabicScript } from '../../lib/uyghur-script';
 
 export default function STTPage() {
@@ -156,7 +157,7 @@ export default function STTPage() {
     latestRawTranscriptRef.current = '';
     setTranscript('');
     setRefinedText('');
-    if (selectedModels.stt.startsWith('browser-native:')) {
+    if (isBrowserModel(selectedModels.stt)) {
       try {
         if (!recognitionRef.current) throw new Error();
         recognitionRef.current.start();
@@ -275,13 +276,17 @@ export default function STTPage() {
     }
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     const rawOut = refinedText || transcript;
     if (!rawOut) return;
     const text = isUyghurMode ? convertToUyghurArabicScript(rawOut) : rawOut;
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError(t.copyFailed);
+    }
   };
 
   const handleClear = () => {
@@ -302,7 +307,7 @@ export default function STTPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column: Recording Controls */}
-        <div className="lg:col-span-5 space-y-6 bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm text-center">
+        <div className="lg:col-span-5 space-y-6 studio-card p-6 text-center">
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center justify-center gap-2">
               <Radio className="w-5 h-5 text-rose-500 animate-pulse" />
@@ -326,7 +331,9 @@ export default function STTPage() {
                 <button
                   key={l.code}
                   type="button"
-                  onClick={() => setSpeechLang(l.code)}
+                  onClick={() => { if (!recordingPending.current) setSpeechLang(l.code); }}
+                  disabled={isRecording || loading}
+                  aria-pressed={speechLang === l.code}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
                     speechLang === l.code
                       ? 'bg-gradient-to-r from-rose-600 to-pink-600 text-white shadow-md shadow-rose-500/20'
@@ -349,6 +356,8 @@ export default function STTPage() {
             <button
               type="button"
               onClick={isRecording ? stopRecording : startRecording}
+              aria-label={isRecording ? t.stopRecording : t.startRecording}
+              disabled={loading}
               className={`w-28 h-28 rounded-full flex items-center justify-center transition transform active:scale-95 shadow-xl ${
                 isRecording
                   ? 'bg-rose-600 text-white animate-pulse ring-8 ring-rose-500/20 shadow-rose-500/30'
@@ -432,7 +441,7 @@ export default function STTPage() {
           </button>
 
           {error && (
-            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
+            <div role="alert" className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{error}</span>
             </div>
@@ -441,7 +450,7 @@ export default function STTPage() {
 
         {/* Right Column: Refined & Formatted Text */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm min-h-[460px] flex flex-col justify-between">
+          <div className="studio-card p-6 min-h-[460px] flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">

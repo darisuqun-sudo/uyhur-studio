@@ -28,7 +28,7 @@ interface AuthContextType {
   }) => Promise<{ success: boolean; error?: string; needsConfirmation?: boolean }>;
   logout: () => void;
   verifyAdminPin: (pin: string) => Promise<{ success: boolean; error?: string }>;
-  lockAdminSession: () => Promise<void>;
+  lockAdminSession: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -151,15 +151,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const lockAdminSession = async () => {
     try {
-      await fetch('/api/admin/verify', {
+      const response = await fetch('/api/admin/verify', {
         method: 'DELETE',
         credentials: 'same-origin',
       });
-    } catch {}
-    try {
-      sessionStorage.removeItem('aqil_admin_unlocked_session');
-    } catch {}
-    setIsAdmin(false);
+      if (!response.ok) return false;
+      setIsAdmin(false);
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   const logout = async () => {

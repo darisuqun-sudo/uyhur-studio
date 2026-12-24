@@ -1,3 +1,4 @@
+import { recordGeneration } from '@/lib/server-models';
 import { NextRequest } from 'next/server';
 import { resolveGeminiDirectModel } from '@/lib/api-helpers';
 import { ApiError, apiErrorResponse, checkProviderResponse, choiceField, noProviderKey, providerFetch, readAIOptions, readJson, requireRateLimit, textField } from '@/lib/api-request';
@@ -23,7 +24,7 @@ export async function POST(req: NextRequest) {
       throw new ApiError(400, 'ئاۋاز سۈرئىتى 0.5 دىن 2 گىچە بولۇشى كېرەك.');
     }
     const defaultModel = 'gemini-3.8-flash-tts';
-    const options = readAIOptions(req, body, `gemini-direct:${defaultModel}`);
+    const options = await readAIOptions(req, body, `gemini-direct:${defaultModel}`, 'tts');
     const model = resolveGeminiDirectModel(options.model);
     if (!options.geminiApiKey) noProviderKey('Gemini');
 
@@ -47,6 +48,7 @@ export async function POST(req: NextRequest) {
     if (wav.length < 44 || wav.toString('ascii', 0, 4) !== 'RIFF' || wav.toString('ascii', 8, 12) !== 'WAVE') {
       throw new ApiError(502, 'Gemini ئىناۋەتلىك WAV ھۆججىتى قايتۇرمىدى.');
     }
+    recordGeneration('tts', model, 'gemini');
     return new Response(new Uint8Array(wav), {
       headers: { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store', 'X-Audio-Model': model },
     });

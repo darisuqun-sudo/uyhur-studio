@@ -12,6 +12,7 @@ export interface AIRequestPayload extends ProviderKeys {
   max_tokens?: number;
   media?: MediaInput;
   json?: boolean;
+  signal?: AbortSignal;
 }
 
 export function resolveGeminiDirectModel(model: string): string {
@@ -44,7 +45,7 @@ export function readMedia(value: unknown, type: MediaInput['type'], mimeHint?: u
   return { type, mimeType, data };
 }
 
-export async function callAIModel({ model, messages, openRouterApiKey, geminiApiKey, temperature = 0.7, max_tokens = 2048, media, json }: AIRequestPayload) {
+export async function callAIModel({ model, messages, openRouterApiKey, geminiApiKey, temperature = 0.7, max_tokens = 2048, media, json, signal }: AIRequestPayload) {
   if (!openRouterApiKey && !geminiApiKey) noProviderKey();
   const directGemini = model.startsWith('gemini-direct:') || (!openRouterApiKey && !!geminiApiKey);
   if (directGemini) {
@@ -61,6 +62,7 @@ export async function callAIModel({ model, messages, openRouterApiKey, geminiApi
     }));
     const response = await providerFetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(actualModel)}:generateContent`, {
       method: 'POST',
+      signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiApiKey },
       body: JSON.stringify({
         contents,
@@ -87,6 +89,7 @@ export async function callAIModel({ model, messages, openRouterApiKey, geminiApi
   });
   const response = await providerFetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
+    signal,
     headers: openRouterHeaders(openRouterApiKey),
     body: JSON.stringify({ model: actualModel, messages: requestMessages, temperature, max_tokens, ...(json ? { response_format: { type: 'json_object' } } : {}) }),
   });

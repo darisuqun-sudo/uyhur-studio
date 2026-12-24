@@ -9,6 +9,8 @@ export const tr = {
   navVideo: "Ürün Reklamı",
   navOcr: "Metin Tanıma (OCR)",
   navWriter: "Yapay Zeka Yazarı",
+  startRecording: "Kaydı başlat",
+  stopRecording: "Kaydı durdur",
   navStt: "Sesten Metne (STT)",
   navMarketing: "Pazarlama Metinleri",
   navChat: "Akıllı Sohbet",
@@ -38,6 +40,12 @@ export const tr = {
   heroDesc: "Uygurca ve çok dilli akıllı yetenekler: Yüksek hassasiyetli çeviri, stüdyo kalitesinde görseller, doğal ses sentezi, insansız sinematik ürün videoları ve serbest model seçimi.",
   startExploring: "Hemen Başla",
   exploreFeatures: "Özellikleri Keşfet",
+  toolFilterAll: "Tüm araçlar",
+  toolFilterLanguage: "Dil ve yazı",
+  toolFilterVision: "Görsel ve video",
+  toolFilterAudio: "Ses ve konuşma",
+  toolFilterAssistant: "Sohbet ve pazarlama",
+  partialImages: "{requested} görselden {completed} tanesi oluşturuldu. Daha fazlası için yeniden deneyin.",
   featuresHeading: "Temel Özellikler",
 
   featureImageTitle: "Görsel Oluşturma",
@@ -47,13 +55,13 @@ export const tr = {
   featureTranslateDesc: "Uygurca, İngilizce, Türkçe ve Arapça arasında kusursuz çeviri. Resmi, edebi ve teknik üslup seçenekleri mevcuttur.",
 
   featureTtsTitle: "Doğal Sesli Okuma",
-  featureTtsDesc: "Metinleri net ve doğal sese dönüştürün. Ses tonu seçimi, hız ayarı ve ses dosyasını doğrudan indirme imkanı.",
+  featureTtsDesc: "Metni sese dönüştürün, sesi ve hızı seçin, WAV dosyasını indirin.",
 
   featureVideoTitle: "Ürün Reklam Videosu",
-  featureVideoDesc: "Tek bir ürün fotoğrafıyla profesyonel reklam filmi senaryosu ve videosu oluşturun. Kesinlikle insan yüzü veya bedeni içermez.",
+  featureVideoDesc: "Ürün reklamı planlayın ve desteklenen bir modelle video oluşturun.",
 
   featureChatTitle: "Akıllı Sohbet Botu",
-  featureChatDesc: "Çok dilli serbest sohbet, belge anlama, kod yazma ve öğretmen, çevirmen, danışman rollerinde rehberlik.",
+  featureChatDesc: "Bir asistan, çevirmen, öğretmen veya yazarla birden fazla dilde sohbet edin.",
 
   featureOcrTitle: "Görselden Metin Çıkarma (Vision OCR)",
   featureOcrDesc: "Her türlü belge, kitap sayfası veya fotoğraftan %99 doğrulukla metinleri tespit edin, düzeltin ve doğrudan çevirin.",
@@ -87,6 +95,9 @@ export const tr = {
 
   // Translation Page
   sourceTextLabel: "Kaynak Metin",
+  sourceLanguage: "Kaynak dil",
+  targetLanguage: "Hedef dil",
+  customTranslationStyle: "Özel çeviri üslubu (isteğe bağlı)",
   sourcePlaceholder: "Çevirmek istediğiniz metni buraya yazın...",
   targetTextLabel: "Çevrilen Metin",
   targetPlaceholder: "Çeviri sonucu burada görünecek...",
@@ -107,6 +118,7 @@ export const tr = {
   roleChat: "Günlük Samimi Sohbet",
   translateBtn: "Çevir",
   translating: "Çevriliyor...",
+  copyFailed: "Kopyalanamadı. Metni seçip elle kopyalayın.",
   copyText: "Metni Kopyala",
   copied: "Kopyalandı!",
   speakText: "Sesli Oku",
@@ -141,7 +153,7 @@ export const tr = {
   duration5s: "5 Saniye (Hızlı ve Etkili)",
   duration8s: "8 Saniye (Standart)",
   duration15s: "15 Saniye (Kapsamlı Tanıtım)",
-  humanFreeBadge: "🛡 İnsan yüzü veya bedeni içermeme garantisi (tamamen ürüne ve estetiğe odaklı)",
+  humanFreeBadge: "Yalnızca ürüne odaklanan sahneler",
   generateVideoBtn: "Reklam Senaryosu ve Video Planı Oluştur",
   generatingVideo: "Profesyonel senaryo ve çekim planı hazırlanıyor...",
   storyboardTitle: "Reklam Senaryosu ve Çekim Ayrıntıları (Shot Breakdown)",

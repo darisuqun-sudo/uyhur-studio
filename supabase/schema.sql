@@ -1,6 +1,5 @@
 -- ==============================================================================
 -- Aqil Hub (ئاقىل سەھنە) — Supabase Database Architecture & Schema
--- Project: https://supabase.com/dashboard/project/fbnmzulbezwwwobjohup
 -- ==============================================================================
 
 -- 1. Enable UUID Extension
@@ -48,6 +47,8 @@ create table if not exists public.generation_history (
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
+create index if not exists generation_history_recent_idx on public.generation_history (created_at desc, id);
+
 -- 5. Visitors Traffic & Analytics Table (زىيارەتچىلەر ئېقىمى ۋە ستاتىستىكا)
 create table if not exists public.visitors_analytics (
   id uuid primary key default uuid_generate_v4(),
@@ -65,19 +66,11 @@ create table if not exists public.system_settings (
   updated_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
--- 7. Seed Initial Default Models
-insert into public.model_configs (category, model_id, provider, description)
-values
-  ('chat', 'google/gemini-3.8-flash', 'openrouter', 'ئاقىل پاراڭ فلاجىمان مودېلى'),
-  ('translate', 'google/gemini-3.8-flash', 'openrouter', 'كۆپ تىللىق كەسپىي تەرجىمە مودېلى'),
-  ('image', 'google/gemini-3.8-flash', 'openrouter', 'رەسىم ۋە سەنئەت ھاسىللاش ماتورى'),
-  ('video', 'google/gemini-3.8-flash', 'openrouter', 'ئادەمسىز كىنولۇق ئىلان فىلىمى سېنارىيەسى'),
-  ('ocr', 'google/gemini-3.8-flash', 'openrouter', 'ھۆججەت ۋە سۈرەت تېكىستى ئېلىش (Vision OCR)'),
-  ('writer', 'google/gemini-3.8-flash', 'openrouter', 'ئىملا تۈزىتىش ۋە بەدىئىي يېزىقچىلىق'),
-  ('marketing', 'google/gemini-3.8-flash', 'openrouter', 'TikTok ۋە تور دۇكىنى ئىلان قېلىپلىرى'),
-  ('stt', 'google/gemini-3.8-flash', 'openrouter', 'نۇتۇقنى تېكىستكە ئايلاندۇرۇش'),
-  ('tts', 'google/gemini-3.8-flash', 'openrouter', 'تېكىستنى ئاۋازغا ئايلاندۇرۇش')
-on conflict (category) do nothing;
+-- Application defaults live in src/lib/constants.ts. Remove only the original
+-- placeholder rows, so administrator changes are preserved on later runs.
+delete from public.model_configs
+where model_id = 'google/gemini-3.8-flash'
+  and category in ('image', 'tts');
 
 -- 8. Enable Row Level Security (RLS)
 alter table public.profiles enable row level security;
@@ -86,13 +79,22 @@ alter table public.model_configs enable row level security;
 alter table public.visitors_analytics enable row level security;
 alter table public.system_settings enable row level security;
 
+-- Data API grants for projects that do not automatically expose new tables.
+grant usage on schema public to anon, authenticated, service_role;
+grant select on public.model_configs to anon, authenticated, service_role;
+grant insert, update on public.model_configs to service_role;
+grant select on public.profiles to authenticated, service_role;
+grant update (role) on public.profiles to service_role;
+grant select on public.generation_history to authenticated, service_role;
+grant insert on public.generation_history to service_role;
+
 -- 9. Hardened Production Row Level Security (RLS) Policies
 -- Helper function to check if current user is an administrator
 create or replace function public.is_admin()
 returns boolean language sql security definer set search_path = public as $$
   select exists (
     select 1 from public.profiles
-    where id = auth.uid() and role = 'admin'
+    where id = auth.uid() and is_active and role = 'admin'
   );
 $$;
 
@@ -100,15 +102,23 @@ $$;
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
+  if new.email is null then
+    return new;
+  end if;
   insert into public.profiles (id, email, username, full_name, role)
   values (
     new.id,
     new.email,
-    coalesce(new.raw_user_meta_data->>'username', split_part(new.email, '@', 1)),
-    coalesce(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),
+    left(coalesce(nullif(trim(new.raw_user_meta_data->>'username'), ''), split_part(new.email, '@', 1)), 40),
+    left(coalesce(nullif(trim(new.raw_user_meta_data->>'full_name'), ''), split_part(new.email, '@', 1)), 80),
     'user'
   )
-  on conflict (id) do nothing;
+  on conflict do nothing;
+  if not found then
+    insert into public.profiles (id, email, full_name, role)
+    values (new.id, new.email, left(split_part(new.email, '@', 1), 80), 'user')
+    on conflict (id) do nothing;
+  end if;
   return new;
 end;
 $$;
@@ -126,18 +136,15 @@ create policy "Users can view their own profile"
   using (auth.uid() = id or public.is_admin());
 
 drop policy if exists "Users can insert their own profile" on public.profiles;
-create policy "Users can insert their own profile"
-  on public.profiles for insert
-  with check (auth.uid() = id and (role = 'user' or public.is_admin()));
-
+-- The signup trigger owns profile creation. Column grants protect role and
+-- account fields without querying profiles from its own policy.
+revoke insert, update, delete on public.profiles from anon, authenticated;
+grant update (username, full_name, avatar_url) on public.profiles to authenticated;
 drop policy if exists "Users can update their own profile" on public.profiles;
 create policy "Users can update their own profile"
-  on public.profiles for update
-  using (auth.uid() = id or public.is_admin())
-  with check (
-    (auth.uid() = id and role = (select p.role from public.profiles p where p.id = auth.uid()))
-    or public.is_admin()
-  );
+  on public.profiles for update to authenticated
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
 
 -- 9.2 Generation History Security (Strict User Isolation)
 drop policy if exists "Users can view their own generations" on public.generation_history;
@@ -146,9 +153,7 @@ create policy "Users can view their own generations"
   using (auth.uid() = user_id or public.is_admin());
 
 drop policy if exists "Users can insert their own generations" on public.generation_history;
-create policy "Users can insert their own generations"
-  on public.generation_history for insert
-  with check (auth.uid() = user_id or user_id is null);
+revoke insert, update on public.generation_history from anon, authenticated;
 
 drop policy if exists "Users can delete their own generations" on public.generation_history;
 create policy "Users can delete their own generations"
@@ -168,9 +173,7 @@ create policy "Only admins can modify model configs"
 
 -- 9.4 Visitors Analytics Security
 drop policy if exists "Visitors log insert allowed" on public.visitors_analytics;
-create policy "Visitors log insert allowed"
-  on public.visitors_analytics for insert
-  with check (true);
+revoke insert on public.visitors_analytics from anon, authenticated;
 
 drop policy if exists "Only admins can view analytics" on public.visitors_analytics;
 create policy "Only admins can view analytics"
@@ -179,10 +182,6 @@ create policy "Only admins can view analytics"
 
 -- 9.5 System Settings Security
 drop policy if exists "System settings viewable by everyone" on public.system_settings;
-create policy "System settings viewable by everyone"
-  on public.system_settings for select
-  using (true);
-
 drop policy if exists "Only admins can modify system settings" on public.system_settings;
 create policy "Only admins can modify system settings"
   on public.system_settings for all

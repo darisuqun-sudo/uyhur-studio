@@ -41,7 +41,7 @@ export default function HistoryPage() {
     const outputMatch =
       typeof item.output === 'string'
         ? item.output.toLowerCase().includes(q)
-        : JSON.stringify(item.output).toLowerCase().includes(q);
+        : (JSON.stringify(item.output) ?? '').toLowerCase().includes(q);
     return titleMatch || outputMatch;
   });
 
@@ -81,7 +81,8 @@ export default function HistoryPage() {
   const handleDownloadImage = (dataUrl: string, id: string) => {
     const a = document.createElement('a');
     a.href = dataUrl;
-    a.download = `aqil-image-${id}.jpg`;
+    const extension = dataUrl.startsWith('data:image/png;') ? 'png' : dataUrl.startsWith('data:image/webp;') ? 'webp' : 'jpg';
+    a.download = `aqil-image-${id}.${extension}`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -109,7 +110,7 @@ export default function HistoryPage() {
             <span>{t.historyTitle}</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            بارلىق رەسىم، تەرجىمە، يېزىقچىلىق، سۆز ۋە ئىلانلار مۇشۇ يەردە بىخەتەر ساقلىنىدۇ
+            نەتىجىلەر بۇ توركۆرگۈچتە ساقلىنىدۇ.
           </p>
         </div>
 
@@ -125,7 +126,7 @@ export default function HistoryPage() {
             </button>
 
             <button
-              onClick={clearHistory}
+              onClick={() => { if (window.confirm(`${t.clearHistory}?`)) clearHistory(); }}
               className="flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 px-3.5 py-2 rounded-xl border border-red-200 dark:border-red-900 transition font-medium"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -188,7 +189,7 @@ export default function HistoryPage() {
 
       {/* List */}
       {filteredItems.length === 0 ? (
-        <div className="text-center py-16 bg-white dark:bg-slate-900/60 rounded-3xl border border-slate-200 dark:border-slate-800 text-slate-400 space-y-2">
+        <div className="text-center py-16 studio-card text-slate-400 space-y-2">
           <HistoryIcon className="w-12 h-12 mx-auto stroke-1" />
           <p className="text-xs">{searchQuery ? 'ئىزدەش نەتىجىسى تېپىلمىدى.' : t.noHistory}</p>
         </div>
@@ -197,7 +198,7 @@ export default function HistoryPage() {
           {filteredItems.map((item) => (
             <div
               key={item.id}
-              className="p-5 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 flex flex-col justify-between hover:border-blue-500/30 transition"
+              className="p-5 studio-strip space-y-3 flex flex-col justify-between hover:border-blue-500/35 hover:-translate-y-0.5 transition"
             >
               <div>
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">

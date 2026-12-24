@@ -1,3 +1,4 @@
+import { recordGeneration } from '@/lib/server-models';
 import { NextRequest, NextResponse } from 'next/server';
 import { callAIModel, readMedia } from '@/lib/api-helpers';
 import { ApiError, apiErrorResponse, DEFAULT_TEXT_MODEL, MEDIA_REQUEST_BYTES, readAIOptions, readJson, requireRateLimit, textField } from '@/lib/api-request';
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest) {
     const style = textField(body.style, 'ئۇسلۇب', 80, 'luxury');
     const ratio = textField(body.ratio, 'نىسبەت', 12, '9:16');
     const duration = textField(body.duration, 'ۋاقىت', 12, '8s');
-    const options = readAIOptions(req, body);
+    const options = await readAIOptions(req, body, undefined, 'video');
     const result = await callAIModel({
       ...options,
       model: options.model === 'google/veo-2.0-generate-001' ? DEFAULT_TEXT_MODEL : options.model,
@@ -69,6 +70,7 @@ export async function POST(req: NextRequest) {
         storyboard.shots.length === 0 || !storyboard.shots.every((shot: unknown) => hasTextFields(shot, shotFields))) {
       throw invalidStoryboard();
     }
+    recordGeneration('video', result.model, result.provider);
     return NextResponse.json({ storyboard, model: result.model, provider: result.provider });
   } catch (error) {
     return apiErrorResponse(error);

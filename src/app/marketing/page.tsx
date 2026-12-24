@@ -84,11 +84,15 @@ export default function MarketingPage() {
     }
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!result) return;
-    navigator.clipboard.writeText(result);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(result);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError(t.copyFailed);
+    }
   };
 
   const handleSpeak = () => {
@@ -107,7 +111,7 @@ export default function MarketingPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
         {/* Left Column: Generator Form */}
-        <div className="lg:col-span-5 space-y-5 bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="lg:col-span-5 space-y-5 studio-card p-6">
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Megaphone className="w-5 h-5 text-amber-500" />
@@ -127,6 +131,8 @@ export default function MarketingPage() {
               <textarea
                 rows={3}
                 value={topic}
+                maxLength={5000}
+                aria-label={t.featureMarketingTitle}
                 onChange={(e) => setTopic(e.target.value)}
                 placeholder="مەسىلەن: ئەنئەنىۋى ئۇيغۇر ئېسىل دوپپىلىرى، ساپ پاختا، ئېسىل كۆرۈنۈش، كۈز پەسىللىك تەشۋىقات..."
                 className="w-full p-3 text-xs rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-500 leading-relaxed resize-none"
@@ -204,7 +210,7 @@ export default function MarketingPage() {
           </form>
 
           {error && (
-            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
+            <div role="alert" className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{error}</span>
             </div>
@@ -213,7 +219,7 @@ export default function MarketingPage() {
 
         {/* Right Column: Copy Output */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm min-h-[460px] flex flex-col justify-between">
+          <div className="studio-card p-6 min-h-[460px] flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">

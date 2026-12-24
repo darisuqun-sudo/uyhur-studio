@@ -107,18 +107,17 @@ export const DEFAULT_MODELS: Record<FeatureCategory, ModelOption[]> = {
   image: [
     {
       id: 'pollinations:flux',
-      name: 'Pollinations Flux (ھەقسىز — ئاچقۇچ ۋە كارتا كەتمەيدۇ)',
+      name: 'Pollinations Flux',
       provider: 'gemini',
       category: ['image'],
-      description: 'بانكا كارتىسى ياكى API ئاچقۇچى بولمىسىمۇ بىۋاسىتە رەسىم ياسايدىغان ھەقسىز مودېل',
-      recommended: true,
+      description: 'مۇلازىمېتىردا Pollinations API ئاچقۇچى تەڭشەلگەندە ئىشلىتىلىدۇ',
     },
     {
       id: 'pollinations:turbo',
-      name: 'Pollinations Turbo (ھەقسىز — ئىنتايىن تېز)',
+      name: 'Pollinations Turbo',
       provider: 'gemini',
       category: ['image'],
-      description: 'تېز سۈرئەتلىك ھەقسىز رەسىم ھاسىللاش مودېلى (ئاچقۇچ كەتمەيدۇ)',
+      description: 'مۇلازىمېتىردا Pollinations API ئاچقۇچى تەڭشەلگەندە ئىشلىتىلىدۇ',
     },
     {
       id: 'gemini-direct:gemini-nano-banana-3',
@@ -126,6 +125,7 @@ export const DEFAULT_MODELS: Record<FeatureCategory, ModelOption[]> = {
       provider: 'gemini',
       category: ['image'],
       description: 'Google AI Studio نىڭ ئەڭ يېڭى يۇقىرى سۈپەتلىك رەسىم ھاسىللاش ۋە تەھرىرلەش مودېلى',
+      recommended: true,
     },
     {
       id: 'gemini-direct:gemini-3-pro-image',
@@ -185,20 +185,6 @@ export const DEFAULT_MODELS: Record<FeatureCategory, ModelOption[]> = {
       category: ['tts'],
       description: 'تەبىئىي ئاۋازلىق ئوقۇش مودېلى',
       recommended: true,
-    },
-    {
-      id: 'gemini-direct:gemini-2.5-flash-preview-tts',
-      name: 'Gemini 2.5 Flash Preview TTS (AI Studio)',
-      provider: 'gemini',
-      category: ['tts'],
-      description: 'Google AI Studio تېز ئاۋاز سىنتېز مودېلى',
-    },
-    {
-      id: 'gemini-direct:gemini-2.5-pro-preview-tts',
-      name: 'Gemini 2.5 Pro Preview TTS (AI Studio)',
-      provider: 'gemini',
-      category: ['tts'],
-      description: 'يۇقىرى سۈپەتلىك ئاۋاز سىنتېز مودېلى',
     },
     {
       id: 'browser-native:ug-multilingual',
@@ -295,10 +281,14 @@ export const DEFAULT_MODELS: Record<FeatureCategory, ModelOption[]> = {
   ],
 };
 
+export function isBrowserModel(modelId: string) {
+  return modelId === 'browser:web-speech' || modelId.startsWith('browser-native:');
+}
+
 export const DEFAULT_SELECTED_MODELS: Record<FeatureCategory, string> = {
   chat: 'gemini-direct:gemini-3.5-flash-lite',
   translate: 'gemini-direct:gemini-3.5-flash-lite',
-  image: 'pollinations:flux',
+  image: 'gemini-direct:gemini-nano-banana-3',
   tts: 'gemini-direct:gemini-3.8-flash-tts',
   video: 'gemini-direct:gemini-3.5-flash-lite',
   ocr: 'gemini-direct:gemini-3.5-flash-lite',

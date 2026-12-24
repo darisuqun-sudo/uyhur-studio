@@ -46,6 +46,8 @@ export const Navbar: React.FC = () => {
 
   const langMenuRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const mobileDrawerRef = useRef<HTMLDialogElement>(null);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
 
   const isRtl = language === 'ug' || language === 'ar';
 
@@ -67,6 +69,8 @@ export const Navbar: React.FC = () => {
     adminDashboard: { ug: 'ئارقا باشقۇرۇش', en: 'Dashboard', ar: 'لوحة الإدارة', tr: 'Yönetim' },
     selectLanguage: { ug: 'تىل تاللاش', en: 'Language', ar: 'اختر اللغة', tr: 'Dil Seçin' },
     theme: { ug: 'تېما', en: 'Theme', ar: 'المظهر', tr: 'Tema' },
+    menu: { ug: 'تىزىملىك', en: 'Menu', ar: 'القائمة', tr: 'Menü' },
+    close: { ug: 'تىزىملىكنى تاقاش', en: 'Close menu', ar: 'إغلاق القائمة', tr: 'Menüyü kapat' },
   };
 
   const toolItems = [
@@ -113,6 +117,21 @@ export const Navbar: React.FC = () => {
     setUserDropdownOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    const drawer = mobileDrawerRef.current;
+    const trigger = mobileMenuButtonRef.current;
+    if (!mobileMenuOpen || !drawer) return;
+    drawer.showModal();
+    const desktop = window.matchMedia('(min-width: 768px)');
+    const closeOnDesktop = () => { if (desktop.matches) setMobileMenuOpen(false); };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => {
+      desktop.removeEventListener('change', closeOnDesktop);
+      drawer.close();
+      if (!desktop.matches) trigger?.focus({ preventScroll: true });
+    };
+  }, [mobileMenuOpen]);
+
   const toggleTheme = () => {
     setTheme(theme === 'dark' ? 'light' : 'dark');
   };
@@ -121,10 +140,10 @@ export const Navbar: React.FC = () => {
     <>
       <nav className="sticky top-0 z-50 w-full glass-nav bg-white/80 dark:bg-slate-950/80 backdrop-blur-2xl border-b border-slate-200/70 dark:border-white/[0.07] transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
+          <div className="flex items-center justify-between gap-2 h-16">
             {/* 1. Brand Logo & Name */}
-            <Link href="/" className="flex items-center gap-3.5 group flex-shrink-0">
-              <div className="relative">
+            <Link href="/" className="flex min-w-0 items-center gap-2 sm:gap-3.5 group">
+              <div className="relative shrink-0">
                 <div className="absolute -inset-1 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-500 to-cyan-400 opacity-35 group-hover:opacity-75 blur-sm transition duration-300" />
                 <div className="relative w-10 h-10 rounded-2xl overflow-hidden shadow-lg ring-1 ring-white/20 dark:ring-slate-700/80 bg-slate-900 flex-shrink-0">
                   <Image
@@ -138,11 +157,8 @@ export const Navbar: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition tracking-tight">
+                  <span className="truncate font-extrabold text-sm sm:text-lg text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition tracking-tight">
                     {t.brandTitle}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gradient-to-r from-blue-600/15 to-indigo-600/15 text-blue-600 dark:text-blue-400 border border-blue-500/25">
-                    AI STUDIO
                   </span>
                 </div>
                 <span className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 leading-none mt-1 truncate">
@@ -152,7 +168,7 @@ export const Navbar: React.FC = () => {
             </Link>
 
             {/* 2. Utility Actions */}
-            <div className="flex items-center gap-2.5 flex-shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
               {/* Language Switcher Dropdown */}
               <div className="relative" ref={langMenuRef}>
                 <button
@@ -162,6 +178,8 @@ export const Navbar: React.FC = () => {
                     setLangDropdownOpen(!langDropdownOpen);
                   }}
                   title="تىل تاللاش / Language / Dil / اللغة"
+                  aria-label={navLabels.selectLanguage[language]}
+                  aria-expanded={langDropdownOpen}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200/80 dark:border-slate-800 hover:border-blue-500/40 hover:bg-slate-100/80 dark:hover:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 transition shadow-sm bg-white/90 dark:bg-slate-900/90"
                 >
                   <Globe className="w-3.5 h-3.5 text-blue-500" />
@@ -232,6 +250,8 @@ export const Navbar: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setUserDropdownOpen(!userDropdownOpen)}
+                    aria-label={user.fullName || user.username}
+                    aria-expanded={userDropdownOpen}
                     className="flex items-center gap-2 p-1 ps-2.5 pe-2 rounded-xl border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-200 transition shadow-sm bg-white/90 dark:bg-slate-900/90"
                   >
                     <span className="hidden sm:inline-block max-w-[100px] truncate font-sans">
@@ -292,9 +312,12 @@ export const Navbar: React.FC = () => {
               {/* Mobile Hamburger Button */}
               <button
                 type="button"
+                ref={mobileMenuButtonRef}
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                 className="md:hidden p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-900 text-slate-700 dark:text-slate-200 transition"
-                aria-label="Toggle menu"
+                aria-label={navLabels.menu[language]}
+                aria-haspopup="dialog"
+                aria-expanded={mobileMenuOpen}
               >
                 {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
               </button>
@@ -305,13 +328,11 @@ export const Navbar: React.FC = () => {
 
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
-        <div className="md:hidden fixed inset-0 z-50 flex">
-          <div
-            onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
-          />
-
-          <div className="relative ms-auto w-72 max-w-[85vw] h-full bg-white dark:bg-slate-950 p-5 shadow-2xl flex flex-col overflow-y-auto no-scrollbar border-s border-slate-200 dark:border-slate-800 animate-in slide-in-from-end duration-200">
+        <dialog ref={mobileDrawerRef} aria-label={navLabels.navigation[language]}
+          onCancel={(event) => { event.preventDefault(); setMobileMenuOpen(false); }}
+          onClick={(event) => { if (event.target === event.currentTarget) setMobileMenuOpen(false); }}
+          className="fixed inset-y-0 end-0 start-auto m-0 max-h-none h-[100dvh] w-72 max-w-[85vw] bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-2xl overscroll-contain backdrop:bg-black/60 backdrop:backdrop-blur-sm">
+          <div className="min-h-full p-4 sm:p-5 flex flex-col">
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800 mb-4">
               <div className="flex items-center gap-2">
                 <Image src="/logo.png" width={32} height={32} alt="" className="w-8 h-8 rounded-lg" />
@@ -322,6 +343,7 @@ export const Navbar: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
+                aria-label={navLabels.close[language]}
                 className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-500"
               >
                 <X className="w-4 h-4" />
@@ -347,6 +369,7 @@ export const Navbar: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setToolsExpanded(!toolsExpanded)}
+                  aria-expanded={toolsExpanded}
                   className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900"
                 >
                   <div className="flex items-center gap-3">
@@ -421,7 +444,7 @@ export const Navbar: React.FC = () => {
               )}
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </>
   );

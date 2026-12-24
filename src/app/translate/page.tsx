@@ -61,12 +61,13 @@ export default function TranslatePage() {
   ];
 
   const handleSwap = () => {
-    if (sourceLang === 'auto') return;
-    const tempLang = sourceLang;
+    if (sourceLang === 'auto' || loading) return;
     setSourceLang(targetLang);
-    setTargetLang(tempLang);
-    setSourceText(translatedText);
-    setTranslatedText(sourceText);
+    setTargetLang(sourceLang);
+    if (translatedText) {
+      setSourceText(translatedText);
+      setTranslatedText(sourceText);
+    }
   };
 
   const handleTranslate = async () => {
@@ -103,7 +104,7 @@ export default function TranslatePage() {
         title: `${sourceLang.toUpperCase()} → ${targetLang.toUpperCase()}: ${sourceText.slice(0, 30)}...`,
         input: { text: sourceText, sourceLang, targetLang, role: activeRole },
         output: data.translatedText,
-        modelUsed: selectedModels.translate,
+        modelUsed: data.model || selectedModels.translate,
       });
     } catch (err: any) {
       setError(err.message || 'خاتالىق كۆرۈلدى');
@@ -112,15 +113,19 @@ export default function TranslatePage() {
     }
   };
 
-  const copyToClipboard = () => {
+  const copyToClipboard = async () => {
     if (!translatedText) return;
-    navigator.clipboard.writeText(translatedText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(translatedText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError(t.copyFailed);
+    }
   };
 
   const speakText = (txt: string, langCode: string) => {
-    if (!txt || typeof window === 'undefined') return;
+    if (!txt || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(txt);
     if (langCode === 'ug') utterance.lang = 'ug';
@@ -141,21 +146,20 @@ export default function TranslatePage() {
       <ModelBadge category="translate" />
 
       {/* Role / Style Selection Strip */}
-      <div className="bg-white dark:bg-slate-900/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+      <div className="studio-strip p-4 space-y-3">
         <div className="flex items-center justify-between">
           <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
             <Sparkles className="w-4 h-4 text-blue-500" />
             <span>{t.roleStyleLabel}</span>
           </label>
-          <span className="text-[11px] text-slate-400">
-            تەرجىمە ئۇسلۇبى ۋە تەلەپپۇزى
-          </span>
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {roles.map((r) => (
             <button
               key={r.id}
+              aria-pressed={role === r.id && !customRole}
+              disabled={loading}
               onClick={() => {
                 setRole(r.id);
                 setCustomRole('');
@@ -170,19 +174,25 @@ export default function TranslatePage() {
             </button>
           ))}
         </div>
+        <input value={customRole} maxLength={200} disabled={loading}
+          onChange={(event) => setCustomRole(event.target.value)}
+          aria-label={t.customTranslationStyle} placeholder={t.customTranslationStyle}
+          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950" />
       </div>
 
       {/* Translation Panels */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
         {/* Source Text Box */}
-        <div className="bg-white dark:bg-slate-900/80 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between min-h-[380px]">
+        <div className="studio-card p-4 sm:p-5 flex flex-col justify-between sm:min-h-[320px]">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <select
                   value={sourceLang}
-                  onChange={(e) => setSourceLang(e.target.value)}
+                  aria-label={t.sourceLanguage}
+                  disabled={loading}
+                  onChange={(e) => { setSourceLang(e.target.value); setTranslatedText(''); }}
                   className="bg-slate-100 dark:bg-slate-800 border-none text-xs font-semibold text-slate-800 dark:text-slate-200 rounded-xl px-3 py-1.5 outline-none focus:ring-1 focus:ring-blue-500"
                 >
                   <option value="auto">{t.autoDetect}</option>
@@ -196,7 +206,7 @@ export default function TranslatePage() {
 
               <button
                 onClick={handleSwap}
-                disabled={sourceLang === 'auto'}
+                disabled={sourceLang === 'auto' || loading}
                 className="p-1.5 text-slate-400 hover:text-blue-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition"
                 title={t.swapLanguages}
               >
@@ -205,10 +215,13 @@ export default function TranslatePage() {
             </div>
 
             <textarea
-              rows={8}
-              dir={isSourceRtl ? 'rtl' : 'ltr'}
+              rows={6}
+              maxLength={25000}
+              dir={sourceLang === 'auto' ? 'auto' : isSourceRtl ? 'rtl' : 'ltr'}
               value={sourceText}
-              onChange={(e) => setSourceText(e.target.value)}
+              readOnly={loading}
+              aria-label={t.sourcePlaceholder}
+              onChange={(e) => { setSourceText(e.target.value); setTranslatedText(''); }}
               placeholder={t.sourcePlaceholder}
               className="w-full mt-3 p-2 bg-transparent text-slate-900 dark:text-slate-100 placeholder-slate-400 border-none outline-none resize-none text-sm leading-relaxed"
             />
@@ -250,12 +263,14 @@ export default function TranslatePage() {
         </div>
 
         {/* Target Text Box */}
-        <div className="bg-white dark:bg-slate-900/80 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between min-h-[380px]">
+        <div className="studio-card p-4 sm:p-5 flex flex-col justify-between sm:min-h-[320px]">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <select
                 value={targetLang}
-                onChange={(e) => setTargetLang(e.target.value)}
+                aria-label={t.targetLanguage}
+                disabled={loading}
+                onChange={(e) => { setTargetLang(e.target.value); setTranslatedText(''); }}
                 className="bg-slate-100 dark:bg-slate-800 border-none text-xs font-semibold text-slate-800 dark:text-slate-200 rounded-xl px-3 py-1.5 outline-none focus:ring-1 focus:ring-blue-500"
               >
                 {languages.map((l) => (
@@ -287,12 +302,13 @@ export default function TranslatePage() {
 
             <div
               dir={isTargetRtl ? 'rtl' : 'ltr'}
-              className="mt-3 p-2 min-h-[220px] text-slate-900 dark:text-slate-100 text-sm leading-relaxed overflow-y-auto"
+              aria-live="polite"
+              className="mt-3 p-2 min-h-[140px] sm:min-h-[220px] text-slate-900 dark:text-slate-100 text-sm leading-relaxed overflow-y-auto"
             >
               {loading ? (
                 <div className="flex items-center gap-2 text-slate-400 animate-pulse py-8">
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>تەرجىمە قىلىنىۋاتىدۇ...</span>
+                  <span>{t.translating}</span>
                 </div>
               ) : translatedText ? (
                 <div className="whitespace-pre-wrap">{translatedText}</div>
@@ -314,7 +330,7 @@ export default function TranslatePage() {
       </div>
 
       {error && (
-        <div className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
+        <div role="alert" className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{error}</span>
         </div>

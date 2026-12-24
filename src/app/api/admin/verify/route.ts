@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ApiError, apiErrorResponse, readJson, requireRateLimit, textField } from '@/lib/api-request';
+import { ApiError, apiErrorResponse, readJson, requireRateLimit, requireSameOrigin, textField } from '@/lib/api-request';
 import {
   ADMIN_COOKIE_NAME, createAdminSessionToken, getExpectedAdminPin,
   isRequestAdminAuthenticated, safeCompareStrings,
@@ -21,6 +21,7 @@ export function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    requireSameOrigin(req);
     const expected = getExpectedAdminPin();
     if (!expected) throw new ApiError(503, 'باشقۇرغۇچى كىرىشى مۇلازىمېتىردا تېخى تەڭشەلمىگەن.');
     requireRateLimit(req, 'admin-login', 5);
@@ -35,8 +36,13 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export function DELETE() {
-  const response = NextResponse.json({ authenticated: false });
-  response.cookies.set(ADMIN_COOKIE_NAME, '', { ...cookieOptions, maxAge: 0 });
-  return response;
+export function DELETE(req: NextRequest) {
+  try {
+    requireSameOrigin(req);
+    const response = NextResponse.json({ authenticated: false });
+    response.cookies.set(ADMIN_COOKIE_NAME, '', { ...cookieOptions, maxAge: 0 });
+    return response;
+  } catch (error) {
+    return apiErrorResponse(error);
+  }
 }

@@ -9,6 +9,8 @@ export const en = {
   navVideo: "Product Ad Video",
   navOcr: "Doc & Vision OCR",
   navWriter: "AI Writing Studio",
+  startRecording: "Start recording",
+  stopRecording: "Stop recording",
   navStt: "Speech to Text",
   navMarketing: "Marketing Copy",
   navChat: "AI Chatbot",
@@ -38,6 +40,12 @@ export const en = {
   heroDesc: "Bilingual Uyghur & Multilingual platform: High-precision translation, studio-grade imaging, natural voice synthesis, human-free product video cinematography, and customizable OpenRouter & Gemini models.",
   startExploring: "Get Started Now",
   exploreFeatures: "Explore Features",
+  toolFilterAll: "All tools",
+  toolFilterLanguage: "Language and writing",
+  toolFilterVision: "Images and video",
+  toolFilterAudio: "Audio and speech",
+  toolFilterAssistant: "Chat and marketing",
+  partialImages: "Generated {completed} of {requested} images. Retry to generate more.",
   featuresHeading: "Core AI Capabilities",
   
   featureImageTitle: "AI Image Studio",
@@ -47,13 +55,13 @@ export const en = {
   featureTranslateDesc: "Nuanced multilingual translation across Uyghur, English, Turkish, and Arabic with persona/tone adaptation.",
   
   featureTtsTitle: "Voice & Text-to-Speech",
-  featureTtsDesc: "Convert text to natural, crisp spoken audio with adjustable pitch, speeds, and instant audio download.",
+  featureTtsDesc: "Turn text into speech, choose a voice and pace, and download the WAV file.",
   
   featureVideoTitle: "Product Ad Video Maker",
-  featureVideoDesc: "Generate cinematic product commercials from a single photo. Strict human-free guarantee focusing purely on product aesthetics.",
+  featureVideoDesc: "Plan a product commercial and generate a video with a supported model.",
   
   featureChatTitle: "Intelligent Chatbot",
-  featureChatDesc: "Conversational intelligence with role-based personas, document understanding, and natural multilingual dialogue.",
+  featureChatDesc: "Chat in multiple languages with an assistant, translator, tutor, or creative writer.",
 
   featureOcrTitle: "Vision OCR & Document Reader",
   featureOcrDesc: "Extract and translate text from photos, book scans, receipts, and handwritten documents with high accuracy.",
@@ -87,6 +95,9 @@ export const en = {
   
   // Translation Page
   sourceTextLabel: "Source Text",
+  sourceLanguage: "Source language",
+  targetLanguage: "Target language",
+  customTranslationStyle: "Custom translation style (optional)",
   sourcePlaceholder: "Enter text to translate...",
   targetTextLabel: "Translated Text",
   targetPlaceholder: "Translation will appear here...",
@@ -107,6 +118,7 @@ export const en = {
   roleChat: "Casual Conversation",
   translateBtn: "Translate Now",
   translating: "Translating...",
+  copyFailed: "Copy failed. Select the text and copy it manually.",
   copyText: "Copy Text",
   copied: "Copied to clipboard!",
   speakText: "Listen Audio",
@@ -141,7 +153,7 @@ export const en = {
   duration5s: "5 Seconds (Punchy Hook)",
   duration8s: "8 Seconds (Standard)",
   duration15s: "15 Seconds (Full Showcase)",
-  humanFreeBadge: "🛡 Guaranteed Zero-Human Protocol: Focused 100% on product macros, lighting & texture",
+  humanFreeBadge: "Product-only scenes",
   generateVideoBtn: "Generate Commercial Storyboard & Video Plan",
   generatingVideo: "Directing cinematic storyboard...",
   storyboardTitle: "Commercial Storyboard & Shot-by-Shot Breakdown",

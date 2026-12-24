@@ -1,3 +1,4 @@
+import { recordGeneration } from '@/lib/server-models';
 import { NextRequest, NextResponse } from 'next/server';
 import { callAIModel } from '@/lib/api-helpers';
 import { apiErrorResponse, choiceField, readAIOptions, readJson, requireRateLimit, textField } from '@/lib/api-request';
@@ -17,12 +18,13 @@ export async function POST(req: NextRequest) {
     const platform = choiceField(body.platform, ['tiktok', 'instagram', 'telegram', 'ecommerce'], 'tiktok');
     const tone = choiceField(body.tone, ['hook', 'story', 'urgent', 'trust'], 'hook');
     const result = await callAIModel({
-      ...readAIOptions(req, body),
+      ...(await readAIOptions(req, body, undefined, 'marketing')),
       messages: [
         { role: 'system', content: `Write marketing copy in Standard Uyghur Arabic script. Platform: ${platformPrompts[platform]} Tone: ${tone}. Include a headline, body copy, call to action and relevant hashtags. Do not invent product facts or offers.` },
         { role: 'user', content: topic },
       ],
     });
+    recordGeneration('marketing', result.model, result.provider);
     return NextResponse.json({ content: result.text, model: result.model, provider: result.provider });
   } catch (error) {
     return apiErrorResponse(error);

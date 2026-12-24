@@ -13,20 +13,23 @@ import {
   RotateCcw,
   BookmarkCheck,
   AlertCircle,
-  Phone,
+  AtSign,
   Image as ImageIcon,
   Copy,
   Check,
 } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
 import { IMAGE_ACCEPT, MAX_UPLOAD_BYTES } from '../lib/media-limits';
+import { extractPosterHighlights, extractStudioCopy, type StudioCopy } from '../lib/studio-copy';
+import { studioDraftRequest } from '../lib/studio-draft';
+import { enhanceStudioPhoto, MAX_STUDIO_PHOTO_BYTES, type PhotoVariant } from '../lib/studio-photo';
 
-const DEFAULT_LOGO_PATH = '/images/alhayat-logo.jpg';
-const DEFAULT_BRAND_NAME = 'ئەلھايات ئۇيغۇر تىبابەتچىلىكى';
-const DEFAULT_PHONE = '+90 531 374 95 99';
-const BRAND_STORAGE_KEY = 'alhayat_brand_profile_v1';
+const DEFAULT_LOGO_PATH = '';
+const DEFAULT_BRAND_NAME = '';
+const DEFAULT_CONTACT = '';
+const BRAND_STORAGE_KEY = 'brand_studio_profile_v1';
 
-type StudioMode = 'label' | 'poster';
+type StudioMode = 'label' | 'poster' | 'flat-label' | 'photo-poster';
 type ContainerType = 'white-jar' | 'amber-jar' | 'custom-photo';
 type PosterBgType = 'botanical-studio' | 'custom-photo' | 'ai-bg';
 type LabelTheme = 'emerald-gold' | 'royal-copper' | 'olive-cream';
@@ -82,12 +85,12 @@ const RATIO_DIMENSIONS: Record<StudioRatio, { w: number; h: number; label: strin
   '4:5': { w: 1080, h: 1350, label: '4:5 (پلاكات / Telegram)' },
   '9:16': { w: 1080, h: 1920, label: '9:16 (TikTok / Story)' },
 };
+const PHOTO_POSTER_SIZE = { w: 1920, h: 1080 };
 
-const SAMPLE_RAW_COPY = `بۇۋاسىر مېيى
-ئىچكى ۋە تاشقى گىمورويد سەۋەبىدىن مەقئەتتە كىچىك مونچاققا ئوخشاش گۆش چىقىپ قالسا:
-• ئاچچىق يەپ قالغاندا ئاغرىش، قىچىشىش بولىدۇ.
-• قەۋزىيەت بولۇپ قالغاندا قاناش بولىدۇ، ئولتۇرۇش، مېڭىش تەسلىشىدۇ.
-ساغلاملىق - ئەڭ چوڭ بايلىق! سۇنى كۆپ ئىچىشكە ئەھمىيەت بېرىش ۋە ئاچچىق يېمەكلىكلەردىن پەرھىز تۇتۇش بىلەن بىللە بۇۋاسىر مېيىمىزنى ئىشلىتىپ بېقىشىڭىزنى تەۋسىيە قىلىمىز.`;
+const SAMPLE_RAW_COPY = `گىياھ مېيى
+• 30 مىللىلىتىرلىق ئەينەك قۇتا
+• قاپقىقى بۇرمىلىنىپ ئېچىلىدۇ
+ساقلاش: سالقىن ۋە قۇرغاق جايدا ساقلاڭ.`;
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -95,6 +98,10 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error('Image load failed'));
+    if (!src) {
+      reject(new Error('Image source is empty'));
+      return;
+    }
     img.src = src;
   });
 }
@@ -133,6 +140,28 @@ function wrapTextLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: nu
   }
   lines.push(current);
   return lines;
+}
+
+function fitLabelDescription(ctx: CanvasRenderingContext2D, text: string): string[] {
+  const paragraphs = text.trim().split(/\r?\n/u).map((line) => line.trim()).filter(Boolean);
+  if (paragraphs.length === 1) {
+    const words = paragraphs[0].split(/\s+/u);
+    const rowCount = Math.min(words.length, 3);
+    const balanced: string[] = [];
+    for (let remaining = rowCount; remaining > 0; remaining--) {
+      const target = ctx.measureText(words.join(' ')).width / remaining;
+      let row = words.shift() ?? '';
+      while (words.length >= remaining && ctx.measureText(`${row} ${words[0]}`).width <= target * 1.15) {
+        row += ` ${words.shift()}`;
+      }
+      if (remaining === 1 && words.length) row = [row, ...words.splice(0)].join(' ');
+      balanced.push(row);
+    }
+    paragraphs.splice(0, 1, ...balanced);
+  }
+  return paragraphs.length > 3
+    ? [paragraphs[0], paragraphs[1], paragraphs.slice(2).join(' ')]
+    : paragraphs;
 }
 
 /**
@@ -557,15 +586,150 @@ function drawBotanicalBackdrop(
   ctx.restore();
 }
 
+function drawPhotoPoster(
+  ctx: CanvasRenderingContext2D,
+  photo: HTMLImageElement | null,
+  logo: HTMLImageElement | null,
+  palette: (typeof THEME_PALETTES)[LabelTheme],
+  content: {
+    brand: string; title: string; subtitle: string; highlights: string[];
+    note: string; phone: string; ornaments: boolean;
+  },
+) {
+  const { w, h } = PHOTO_POSTER_SIZE;
+  const split = 990;
+  const fill = ctx.createLinearGradient(split, 0, w, h);
+  fill.addColorStop(0, palette.textLight);
+  fill.addColorStop(1, palette.cardBg);
+  ctx.fillStyle = fill;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, split, h);
+  ctx.clip();
+  drawBotanicalBackdrop(ctx, split, h, palette);
+  if (photo) {
+    const cover = Math.max(split / photo.width, h / photo.height) * 1.12;
+    const bw = photo.width * cover;
+    const bh = photo.height * cover;
+    ctx.filter = 'blur(35px)';
+    ctx.drawImage(photo, (split - bw) / 2, (h - bh) / 2, bw, bh);
+    ctx.filter = 'none';
+    ctx.fillStyle = 'rgba(15,28,20,.35)';
+    ctx.fillRect(0, 0, split, h);
+
+    const contain = Math.min((split - 124) / photo.width, (h - 124) / photo.height);
+    const pw = photo.width * contain;
+    const ph = photo.height * contain;
+    const px = (split - pw) / 2;
+    const py = (h - ph) / 2;
+    ctx.shadowColor = 'rgba(0,0,0,.45)';
+    ctx.shadowBlur = 32;
+    drawRoundedRect(ctx, px, py, pw, ph, 22);
+    ctx.fillStyle = palette.cardBg;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.save();
+    ctx.clip();
+    ctx.drawImage(photo, px, py, pw, ph);
+    ctx.restore();
+    ctx.strokeStyle = palette.goldLight;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const left = split + 75;
+  const right = w - 83;
+  const panelWidth = right - left;
+  ctx.fillStyle = palette.gold;
+  ctx.fillRect(split, 0, 5, h);
+  if (content.ornaments) {
+    ctx.strokeStyle = palette.gold;
+    ctx.lineWidth = 2;
+    drawRoundedRect(ctx, split + 25, 25, w - split - 50, h - 50, 20);
+    ctx.stroke();
+    drawFloralCorner(ctx, w - 43, 43, -1, 1, palette.gold, 130);
+  }
+
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  const font = (size: number, weight = 400) => `${weight} ${size}px "UKIJ Ekran", "Noto Naskh Arabic", sans-serif`;
+  if (logo) drawCircularLogo(ctx, logo, left + 54, 121, 49, palette.gold);
+  ctx.font = font(39, 700);
+  ctx.fillStyle = palette.secondary;
+  ctx.fillText(content.brand, right, 122, panelWidth - (logo ? 130 : 0));
+  ctx.fillStyle = palette.gold;
+  ctx.fillRect(right - 100, 171, 100, 4);
+
+  ctx.font = font(74, 700);
+  ctx.fillStyle = palette.primary;
+  const titleLines = wrapTextLines(ctx, content.title, panelWidth);
+  if (titleLines.length === 2) {
+    ctx.fillText(titleLines[0], right, 222, panelWidth);
+    ctx.fillText(titleLines[1], right, 286, panelWidth);
+  } else {
+    ctx.fillText(content.title, right, 249, panelWidth);
+  }
+  if (content.subtitle) {
+    ctx.font = font(34);
+    ctx.fillStyle = palette.secondary;
+    ctx.fillText(content.subtitle, right, 333, panelWidth);
+  }
+
+  const start = content.subtitle ? 407 : 362;
+  const bodyBottom = content.note ? 820 : 930;
+  let size = 42;
+  let lines: string[][] = [];
+  for (; size >= 23; size--) {
+    ctx.font = font(size);
+    lines = content.highlights.map((text) => wrapTextLines(ctx, text, panelWidth - 30));
+    if (lines.reduce((total, item) => total + item.length * size * 1.38 + 14, 0) <= bodyBottom - start) break;
+  }
+  const lineHeight = Math.max(23, size) * 1.38;
+  ctx.font = font(Math.max(23, size));
+  let y = start;
+  for (const item of lines) {
+    ctx.fillStyle = palette.gold;
+    ctx.beginPath();
+    ctx.arc(right - 5, y, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = palette.textDark;
+    for (const line of item) {
+      ctx.fillText(line, right - 28, y, panelWidth - 30);
+      y += lineHeight;
+    }
+    y += 14;
+  }
+  if (content.note) {
+    ctx.fillStyle = palette.gold;
+    ctx.fillRect(left, 851, panelWidth, 1);
+    ctx.fillStyle = palette.secondary;
+    ctx.font = font(29);
+    const note = wrapTextLines(ctx, content.note, panelWidth);
+    note.forEach((line, index) => ctx.fillText(line, right, 887 + index * 38, panelWidth));
+  }
+  if (content.phone) {
+    ctx.direction = 'ltr';
+    ctx.font = '600 28px "Inter", "UKIJ Ekran", system-ui, sans-serif';
+    ctx.fillStyle = palette.primary;
+    ctx.fillText(content.phone, right, h - 70, panelWidth);
+  }
+}
+
 export function MedicineBrandStudio() {
-  const { openRouterApiKey, geminiApiKey, addHistory } = useSettings();
+  const { openRouterApiKey, geminiApiKey, selectedModels } = useSettings();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const productPhotoInputRef = useRef<HTMLInputElement>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
+  const enhancementInputRef = useRef<HTMLInputElement>(null);
+  const enhancementRequest = useRef<AbortController | null>(null);
 
   // Saved brand profile
   const [brandName, setBrandName] = useState(DEFAULT_BRAND_NAME);
-  const [phone, setPhone] = useState(DEFAULT_PHONE);
+  const [phone, setPhone] = useState(DEFAULT_CONTACT);
   const [logoSrc, setLogoSrc] = useState(DEFAULT_LOGO_PATH);
   const [brandSavedNote, setBrandSavedNote] = useState(false);
 
@@ -581,29 +745,117 @@ export function MedicineBrandStudio() {
 
   // Uploaded product photo + label placement
   const [productPhotoSrc, setProductPhotoSrc] = useState<string | null>(null);
+  const [productPhotoEnhanced, setProductPhotoEnhanced] = useState(false);
+  const [posterPhotoSrc, setPosterPhotoSrc] = useState<string | null>(null);
+  const [photoVariants, setPhotoVariants] = useState<PhotoVariant[]>([]);
+  const [enhancingPhoto, setEnhancingPhoto] = useState(false);
+  const [enhancementFileName, setEnhancementFileName] = useState('');
   const [aiBgSrc, setAiBgSrc] = useState<string | null>(null);
   const [stampOnPhoto, setStampOnPhoto] = useState(true);
   const [labelYPercent, setLabelYPercent] = useState(58);
   const [labelScalePercent, setLabelScalePercent] = useState(56);
+  const [closeUpJar, setCloseUpJar] = useState(false);
   const [copiedChatGptPrompt, setCopiedChatGptPrompt] = useState(false);
 
   // Medicine copy
-  const [rawDescription, setRawDescription] = useState(SAMPLE_RAW_COPY);
-  const [productName, setProductName] = useState('بۇۋاسىر مېيى');
-  const [subtitle, setSubtitle] = useState('ساپ تەبىئىي ئۇيغۇر تىبابەت مەلھىمى');
-  const [highlightsText, setHighlightsText] = useState(
-    'ئىچكى ۋە تاشقى گىمورويد بىئاراملىقىنى پەسەيتىشكە ياردەم بېرىدۇ\nقىچىشىش ۋە ئاغرىشنى يېنىكلىتىدۇ\nتەبىئىي ئۆسۈملۈك جەۋھىرىدىن تەييارلانغان',
-  );
-  const [usageNote, setUsageNote] = useState(
-    'سۇنى كۆپ ئىچىش ۋە ئاچچىق يېمەكلىكلەردىن پەرھىز تۇتۇش بىلەن بىللە ئىشلىتىش تەۋسىيە قىلىنىدۇ.',
-  );
-  const [badgeText, setBadgeText] = useState('يېڭى');
+  const [rawDescription, setRawDescription] = useState('');
+  const [productName, setProductName] = useState('');
+  const [subtitle, setSubtitle] = useState('');
+  const [labelDescription, setLabelDescription] = useState<string | undefined>();
+  const [highlightsText, setHighlightsText] = useState('');
+  const [usageNote, setUsageNote] = useState('');
+  const [badgeText, setBadgeText] = useState('');
+  const [exportScale, setExportScale] = useState<1 | 2>(1);
+  const [exportFormat, setExportFormat] = useState<'png' | 'jpeg'>('png');
+  const [exporting, setExporting] = useState(false);
+  const [pendingCopy, setPendingCopy] = useState<StudioCopy | null>(null);
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [notice, setNotice] = useState('');
 
   // Status
   const [extracting, setExtracting] = useState(false);
   const [generatingBg, setGeneratingBg] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [renderTick, setRenderTick] = useState(0);
+  const [rendered, setRendered] = useState<{ draw: unknown; tick: number } | null>(null);
+
+  const previewDimensions = studioMode === 'photo-poster'
+    ? PHOTO_POSTER_SIZE
+    : { w: RATIO_DIMENSIONS[ratio].w, h: studioMode === 'flat-label' ? 680 : RATIO_DIMENSIONS[ratio].h };
+  const labelMode = studioMode === 'label' || studioMode === 'flat-label';
+  const automaticLabelDescription = subtitle.trim()
+    || extractPosterHighlights(rawDescription, productName).slice(0, 3).join('\n')
+    || highlightsText.trim().split(/\r?\n/u).slice(0, 3).join('\n');
+  const legacyLabelDescription = labelMode && labelDescription === undefined && !automaticLabelDescription
+    && productName.trim().split(/\s+/u).length >= 7;
+  const labelCopy = labelDescription ?? (legacyLabelDescription ? productName : automaticLabelDescription);
+  const labelTitle = legacyLabelDescription ? '' : productName;
+
+  useEffect(() => () => enhancementRequest.current?.abort(), []);
+
+  const draft = {
+    brandName, phone, logoSrc, studioMode, containerType, posterBgType, labelTheme, ratio,
+    showOrnaments, curvedTitle, showPhone, productPhotoSrc, aiBgSrc, stampOnPhoto, labelYPercent,
+    labelScalePercent, rawDescription, productName, subtitle, highlightsText, usageNote, badgeText,
+    exportScale, exportFormat, posterPhotoSrc, productPhotoEnhanced, labelDescription, closeUpJar,
+  };
+
+  const handleDraft = async (action: 'save' | 'load') => {
+    setDraftBusy(true);
+    setError(null);
+    setNotice('');
+    try {
+      if (action === 'save') {
+        await studioDraftRequest('readwrite', (store) => store.put(draft, 'current'));
+        setNotice('لايىھە بۇ تور كۆرگۈچتە ساقلاندى.');
+        return;
+      }
+      const saved = await studioDraftRequest<typeof draft | undefined>('readonly', (store) => store.get('current'));
+      if (!saved) {
+        setNotice('بۇ تور كۆرگۈچتە ساقلانغان لايىھە يوق.');
+        return;
+      }
+      setBrandName(saved.brandName);
+      setPhone(saved.phone);
+      setLogoSrc(saved.logoSrc);
+      setStudioMode(saved.studioMode);
+      setContainerType(saved.containerType);
+      setPosterBgType(saved.posterBgType);
+      setLabelTheme(saved.labelTheme);
+      setRatio(saved.ratio);
+      setShowOrnaments(saved.showOrnaments);
+      setCurvedTitle(saved.curvedTitle);
+      setShowPhone(saved.showPhone);
+      setProductPhotoSrc(saved.productPhotoSrc);
+      setProductPhotoEnhanced(saved.productPhotoEnhanced ?? false);
+      setPosterPhotoSrc(saved.posterPhotoSrc ?? null);
+      setPhotoVariants([]);
+      setEnhancementFileName('');
+      setAiBgSrc(saved.aiBgSrc);
+      setStampOnPhoto(saved.stampOnPhoto);
+      setLabelYPercent(saved.labelYPercent);
+      setLabelScalePercent(saved.labelScalePercent);
+      setCloseUpJar(saved.closeUpJar ?? false);
+      setRawDescription(saved.rawDescription);
+      setProductName(saved.productName);
+      setSubtitle(saved.subtitle);
+      setLabelDescription(saved.labelDescription);
+      setHighlightsText(saved.highlightsText);
+      setUsageNote(saved.usageNote);
+      setBadgeText(saved.badgeText);
+      setExportScale(saved.exportScale);
+      setExportFormat(saved.exportFormat);
+      setPendingCopy(null);
+      setNotice('ساقلانغان لايىھە ئېچىلدى.');
+      if (saved.productPhotoSrc && !saved.productPhotoEnhanced) {
+        await enhanceJarPhoto(saved.productPhotoSrc, false);
+      }
+    } catch {
+      setError('تور كۆرگۈچتىكى لايىھەنى ساقلاش ياكى ئېچىش مەغلۇپ بولدى.');
+    } finally {
+      setDraftBusy(false);
+    }
+  };
 
   // Load saved brand profile on mount
   useEffect(() => {
@@ -611,9 +863,9 @@ export function MedicineBrandStudio() {
       const saved = localStorage.getItem(BRAND_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (typeof parsed.brandName === 'string' && parsed.brandName.trim()) setBrandName(parsed.brandName);
+        if (typeof parsed.brandName === 'string') setBrandName(parsed.brandName);
         if (typeof parsed.phone === 'string') setPhone(parsed.phone);
-        if (typeof parsed.logoSrc === 'string' && parsed.logoSrc.trim()) setLogoSrc(parsed.logoSrc);
+        if (typeof parsed.logoSrc === 'string') setLogoSrc(parsed.logoSrc);
       }
     } catch {}
   }, []);
@@ -628,13 +880,12 @@ export function MedicineBrandStudio() {
     }
   };
 
-  const resetBrandLogo = () => {
-    setLogoSrc(DEFAULT_LOGO_PATH);
-    setBrandName(DEFAULT_BRAND_NAME);
+  const clearBrandLogo = () => {
+    setLogoSrc('');
     try {
       localStorage.setItem(
         BRAND_STORAGE_KEY,
-        JSON.stringify({ brandName: DEFAULT_BRAND_NAME, phone, logoSrc: DEFAULT_LOGO_PATH }),
+        JSON.stringify({ brandName, phone, logoSrc: '' }),
       );
     } catch {}
   };
@@ -643,7 +894,8 @@ export function MedicineBrandStudio() {
     e: React.ChangeEvent<HTMLInputElement>,
     onLoad: (dataUrl: string) => void,
   ) => {
-    const file = e.target.files?.[0];
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
     if (!file) return;
     if (!IMAGE_ACCEPT.split(',').includes(file.type)) {
       setError('پەقەت JPG، PNG ياكى WEBP رەسىم يۈكلەڭ.');
@@ -654,36 +906,140 @@ export function MedicineBrandStudio() {
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onerror = () => setError('رەسىمنى ئوقۇش مەغلۇپ بولدى.');
+    reader.onload = async () => {
       if (typeof reader.result === 'string') {
-        onLoad(reader.result);
-        setError(null);
+        try {
+          await loadImage(reader.result);
+          onLoad(reader.result);
+          setError(null);
+        } catch {
+          setError('بۇ رەسىم ھۆججىتىنى ئاچقىلى بولمىدى.');
+        }
       }
     };
     reader.readAsDataURL(file);
   };
 
-  const handleExtractCopy = async () => {
-    if (!rawDescription.trim() || extracting) return;
-    setExtracting(true);
+  const enhanceJarPhoto = async (source: Blob | string, selectJar: boolean) => {
+    enhancementRequest.current?.abort();
+    const controller = new AbortController();
+    enhancementRequest.current = controller;
+    setEnhancingPhoto(true);
     setError(null);
+    try {
+      const file = typeof source === 'string'
+        ? await (await fetch(source, { signal: controller.signal })).blob()
+        : source;
+      const [natural] = await enhanceStudioPhoto(file, controller.signal, 'natural');
+      if (!controller.signal.aborted) {
+        setProductPhotoSrc(natural.src);
+        setProductPhotoEnhanced(true);
+        if (selectJar) setContainerType('custom-photo');
+        setNotice('قۇتا سۈرىتى ياخشىلاندى.');
+      }
+    } catch {
+      if (!controller.signal.aborted) setError('قۇتا سۈرىتىنى ياخشىلىغىلى بولمىدى. رەسىمنى قايتا يۈكلەڭ.');
+    } finally {
+      if (!controller.signal.aborted) setEnhancingPhoto(false);
+    }
+  };
+
+  const handleEnhancePhoto = async (event: React.ChangeEvent<HTMLInputElement>, target: 'jar' | 'poster') => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    if (!IMAGE_ACCEPT.split(',').includes(file.type)) {
+      setError('تېلېفون سۈرىتىنى JPG، PNG ياكى WEBP ھالەتتە يۈكلەڭ.');
+      return;
+    }
+    if (file.size > MAX_STUDIO_PHOTO_BYTES) {
+      setError('تېلېفون سۈرىتى 25 MB دىن ئېشىپ كەتمەسلىكى كېرەك.');
+      return;
+    }
+    if (target === 'jar') {
+      await enhanceJarPhoto(file, studioMode === 'label');
+      return;
+    }
+
+    enhancementRequest.current?.abort();
+    const controller = new AbortController();
+    enhancementRequest.current = controller;
+    setEnhancingPhoto(true);
+    setPhotoVariants([]);
+    setEnhancementFileName(file.name);
+    setError(null);
+    try {
+      const variants = await enhanceStudioPhoto(file, controller.signal);
+      if (!controller.signal.aborted) setPhotoVariants(variants);
+    } catch {
+      if (!controller.signal.aborted) setError('رەسىمنى يۇقىرى سۈپەتكە كەلتۈرگىلى بولمىدى. ھۆججەتنى تەكشۈرۈپ قايتا سىناڭ.');
+    } finally {
+      if (!controller.signal.aborted) setEnhancingPhoto(false);
+    }
+  };
+
+  const setSourceDescription = (description: string) => {
+    setRawDescription(description);
+    setPendingCopy(null);
+    if (studioMode === 'photo-poster') {
+      const copy = extractStudioCopy(description, productName);
+      setHighlightsText(extractPosterHighlights(description, copy.productName).join('\n'));
+      setUsageNote(copy.usageNote);
+    }
+  };
+
+  const selectEnhancedPhoto = (variant: PhotoVariant) => {
+    setPosterPhotoSrc(variant.src);
+    setError(null);
+    const copy = extractStudioCopy(rawDescription, productName);
+    if (!productName.trim()) setProductName(copy.productName);
+    if (rawDescription.trim() && !highlightsText.trim()) {
+      setHighlightsText(extractPosterHighlights(rawDescription, copy.productName).join('\n'));
+    }
+  };
+
+  const applyCopy = (copy: StudioCopy) => {
+    setProductName(copy.productName);
+    setSubtitle(copy.subtitle);
+    setHighlightsText(copy.highlights.join('\n'));
+    setUsageNote(copy.usageNote);
+    setBadgeText(copy.badgeText);
+    setPendingCopy(null);
+  };
+
+  const handleExtractCopy = async (useAI: boolean) => {
+    if (!rawDescription.trim() || extracting) return;
+    setPendingCopy(null);
+    setError(null);
+    setNotice('');
+    if (!useAI) {
+      const copy = extractStudioCopy(rawDescription, studioMode === 'photo-poster' ? productName : '');
+      setPendingCopy(studioMode === 'photo-poster' ? {
+        ...copy,
+        subtitle,
+        badgeText,
+        highlights: extractPosterHighlights(rawDescription, copy.productName),
+      } : copy);
+      return;
+    }
+    setExtracting(true);
     try {
       const res = await fetch('/api/image/extract-copy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(35_000),
         body: JSON.stringify({
           rawDescription,
+          productName: studioMode === 'photo-poster' ? productName : undefined,
           openRouterApiKey,
           geminiApiKey,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'مەزمۇن سۈزۈش مەغلۇپ بولدى.');
-      if (data.productName) setProductName(data.productName);
-      if (data.subtitle) setSubtitle(data.subtitle);
-      if (Array.isArray(data.highlights)) setHighlightsText(data.highlights.join('\n'));
-      if (data.usageNote) setUsageNote(data.usageNote);
-      if (data.badgeText) setBadgeText(data.badgeText);
+      if (data.source === 'local') setNotice('AI نى ئىشلەتكىلى بولمىدى. ئاددىي سۈزۈش نەتىجىسى تەييار.');
+      setPendingCopy(data);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'مەزمۇن سۈزۈشتە خاتالىق كۆرۈلدى.');
     } finally {
@@ -700,27 +1056,30 @@ export function MedicineBrandStudio() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          prompt: `Warm natural herbal apothecary studio table background with chamomile flowers, lavender, fresh green leaves, soft golden sunlight, blurred bokeh background, clean uncluttered space in center for a medicine product, NO text, NO letters, NO watermark. Product context: ${productName}`,
+          prompt: 'Warm natural herbal apothecary studio table background with chamomile flowers, lavender, fresh green leaves and soft golden light. Leave clear space for a product. No text, letters or watermark.',
           aspectRatio: ratio === '9:16' ? '9:16' : ratio === '4:5' ? '3:4' : '1:1',
           style: 'realistic',
           imageSize: '1K',
           enhancePrompt: false,
-          model: 'pollinations:flux',
+          model: selectedModels.image,
+          openRouterApiKey,
+          geminiApiKey,
         }),
+        signal: AbortSignal.timeout(65_000),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'ئارقا كۆرۈنۈش ياساش مەغلۇپ بولدى.');
+      await loadImage(data.imageUrl);
       setAiBgSrc(data.imageUrl);
       setPosterBgType('ai-bg');
-    } catch {
-      setPosterBgType('botanical-studio');
-      setError('ھەقسىز AI ئارقا كۆرۈنۈش مۇلازىمىتى ۋاقىتلىق ئالدىراش، شۇڭا تەييار گىياھ ستۇدىيەسى ئىشلىتىلدى. ياكى ChatGPT Plus بىلەن رەسىم ياساپ يۈكلىسىڭىزمۇ بولىدۇ.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'AI ئارقا كۆرۈنۈشى ياسالمىدى.');
     } finally {
       setGeneratingBg(false);
     }
   };
 
-  const chatGptHelperPrompt = `Take this medicine jar photo (or create a luxury studio product photo of an apothecary jar for "${productName}"). Place it on a clean warm wooden table surrounded by subtle fresh chamomile flowers, green herbal leaves, and soft natural golden sunlight. Keep the front center of the jar completely clean and blank (no text, no words, no letters, no watermark) so I can overlay my own Uyghur label.`;
+  const chatGptHelperPrompt = `Take this product jar/bottle photo (or create a luxury studio product photo for "${productName || 'this product'}"). Place it on a clean warm studio table surrounded by subtle natural botanical leaves and soft golden sunlight. Keep the front center of the container completely clean and blank (no text, no words, no letters, no watermark) so I can overlay my own Uyghur label.`;
 
   const copyChatGptHelperPrompt = async () => {
     try {
@@ -730,44 +1089,31 @@ export function MedicineBrandStudio() {
     } catch {}
   };
 
-  const renderCanvas = useCallback(async () => {
+  const renderCanvas = useCallback(async (cancelled: () => boolean) => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return false;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) return false;
 
     try {
       await document.fonts.ready;
       await document.fonts.load('700 48px "UKIJ Ekran"');
     } catch {}
 
-    const { w, h } = RATIO_DIMENSIONS[ratio];
-    canvas.width = w;
-    canvas.height = h;
+    const w = studioMode === 'photo-poster' ? PHOTO_POSTER_SIZE.w : RATIO_DIMENSIONS[ratio].w;
+    const h = studioMode === 'photo-poster' ? PHOTO_POSTER_SIZE.h : studioMode === 'flat-label' ? 680 : RATIO_DIMENSIONS[ratio].h;
     const palette = THEME_PALETTES[labelTheme];
-
-    let logoImg: HTMLImageElement | null = null;
-    try {
-      logoImg = await loadImage(logoSrc);
-    } catch {
-      try {
-        logoImg = await loadImage(DEFAULT_LOGO_PATH);
-      } catch {}
-    }
-
-    let productImg: HTMLImageElement | null = null;
-    if (productPhotoSrc) {
-      try {
-        productImg = await loadImage(productPhotoSrc);
-      } catch {}
-    }
-
-    let aiBgImg: HTMLImageElement | null = null;
-    if (aiBgSrc) {
-      try {
-        aiBgImg = await loadImage(aiBgSrc);
-      } catch {}
-    }
+    const [logoImg, productImg, aiBgImg] = await Promise.all([
+      logoSrc ? loadImage(logoSrc).catch(() => null) : null,
+      studioMode === 'photo-poster'
+        ? (posterPhotoSrc ? loadImage(posterPhotoSrc) : null)
+        : (productPhotoSrc ? loadImage(productPhotoSrc) : null),
+      studioMode === 'poster' && posterBgType === 'ai-bg' && aiBgSrc ? loadImage(aiBgSrc) : null,
+    ]);
+    if (cancelled()) return false;
+    canvas.width = w * exportScale;
+    canvas.height = h * exportScale;
+    ctx.scale(exportScale, exportScale);
 
     const drawStickerOnJar = (
       lx: number,
@@ -793,6 +1139,8 @@ export function MedicineBrandStudio() {
         drawRoundedRect(ctx, lx - lw / 2, ly - lh / 2, lw, lh, 18);
         ctx.fill();
         ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+        ctx.shadowColor = 'transparent';
 
         ctx.strokeStyle = palette.gold;
         ctx.lineWidth = 3;
@@ -808,20 +1156,22 @@ export function MedicineBrandStudio() {
       }
 
       // Product Title (curved or straight)
-      const titleFontSize = Math.round(lw * 0.11);
+      const hasLabelCopy = labelMode && Boolean(labelCopy.trim());
+      const titleFontSize = Math.round(lw * (hasLabelCopy ? 0.085 : 0.11));
       const titleFont = `700 ${titleFontSize}px "UKIJ Ekran", "Noto Naskh Arabic", sans-serif`;
-      const titleY = ly - lh * 0.27;
+      const titleY = ly - lh * (hasLabelCopy ? 0.135 : 0.27);
+      const stickerTitle = labelMode ? labelTitle : productName;
 
-      if (curvedTitle) {
+      if (curvedTitle && studioMode !== 'flat-label') {
         drawCurvedUyghurText(
           ctx,
-          productName,
+          stickerTitle,
           lx,
           titleY,
           titleFont,
           palette.primary,
           lw * 0.84,
-          -Math.round(lh * 0.06),
+          -Math.round(lh * (hasLabelCopy ? 0.026 : 0.06)),
           'rgba(197, 155, 67, 0.45)',
         );
       } else {
@@ -831,15 +1181,41 @@ export function MedicineBrandStudio() {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = palette.primary;
-        ctx.fillText(productName, lx, titleY, lw * 0.84);
+        ctx.fillText(stickerTitle, lx, titleY, lw * 0.84);
         ctx.restore();
       }
 
-      // Circular Alhayat Logo
-      const logoR = Math.min(lw * 0.135, lh * 0.205);
-      const logoY = ly + lh * 0.01;
+      // Circular Brand Logo
+      const logoR = hasLabelCopy ? Math.min(lw * 0.068, lh * 0.088) : Math.min(lw * 0.135, lh * 0.205);
+      const logoY = ly + lh * (hasLabelCopy ? -0.328 : 0.01);
       if (logoImg) {
         drawCircularLogo(ctx, logoImg, lx, logoY, logoR, palette.gold);
+      }
+
+      if (hasLabelCopy) {
+        const copyWidth = lw * 0.86;
+        const copyRight = lx + copyWidth / 2;
+        const lineHeight = lh * 0.115;
+        ctx.save();
+        ctx.direction = 'rtl';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        const copyFontSize = Math.min(lw * 0.065, lineHeight * 0.82);
+        const copyFont = (size: number) => `700 ${size}px "UKIJ Ekran", "Noto Naskh Arabic", sans-serif`;
+        ctx.font = copyFont(copyFontSize);
+        ctx.fillStyle = '#102018';
+        const rows = fitLabelDescription(ctx, labelCopy);
+        const widest = Math.max(1, ...rows.map((row) => ctx.measureText(row).width));
+        ctx.font = copyFont(copyFontSize * Math.min(1, copyWidth / widest));
+        const firstY = ly + lh * 0.133 - ((rows.length - 1) * lineHeight) / 2;
+        rows.forEach((row, index) => ctx.fillText(row, copyRight, firstY + index * lineHeight, copyWidth));
+        ctx.strokeStyle = palette.gold;
+        ctx.lineWidth = Math.max(1, lw * 0.003);
+        ctx.beginPath();
+        ctx.moveTo(lx - copyWidth / 2, ly + lh * 0.317);
+        ctx.lineTo(copyRight, ly + lh * 0.317);
+        ctx.stroke();
+        ctx.restore();
       }
 
       // Brand Name Line
@@ -849,10 +1225,10 @@ export function MedicineBrandStudio() {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = palette.textDark;
-      ctx.fillText(brandName, lx, ly + lh * 0.29, lw * 0.84);
+      ctx.fillText(brandName, lx, ly + lh * (hasLabelCopy ? 0.391 : 0.29), lw * 0.84);
 
       // Subtitle
-      if (subtitle.trim()) {
+      if (!labelMode && subtitle.trim()) {
         ctx.font = `400 ${Math.round(lw * 0.036)}px "UKIJ Ekran", "Noto Naskh Arabic", sans-serif`;
         ctx.fillStyle = palette.secondary;
         ctx.fillText(subtitle, lx, ly + lh * 0.40, lw * 0.82);
@@ -860,20 +1236,47 @@ export function MedicineBrandStudio() {
       ctx.restore();
 
       // Cylindrical edge lighting overlay when on jar
-      const cylShade = ctx.createLinearGradient(lx - lw / 2, ly, lx + lw / 2, ly);
-      cylShade.addColorStop(0, 'rgba(0,0,0,0.08)');
-      cylShade.addColorStop(0.22, 'rgba(255,255,255,0.06)');
-      cylShade.addColorStop(0.5, 'rgba(255,255,255,0)');
-      cylShade.addColorStop(0.82, 'rgba(0,0,0,0.04)');
-      cylShade.addColorStop(1, 'rgba(0,0,0,0.1)');
-      ctx.fillStyle = cylShade;
-      drawRoundedRect(ctx, lx - lw / 2, ly - lh / 2, lw, lh, 18);
-      ctx.fill();
+      if (studioMode !== 'flat-label') {
+        const cylShade = ctx.createLinearGradient(lx - lw / 2, ly, lx + lw / 2, ly);
+        cylShade.addColorStop(0, 'rgba(0,0,0,0.08)');
+        cylShade.addColorStop(0.22, 'rgba(255,255,255,0.06)');
+        cylShade.addColorStop(0.5, 'rgba(255,255,255,0)');
+        cylShade.addColorStop(0.82, 'rgba(0,0,0,0.04)');
+        cylShade.addColorStop(1, 'rgba(0,0,0,0.1)');
+        ctx.fillStyle = cylShade;
+        drawRoundedRect(ctx, lx - lw / 2, ly - lh / 2, lw, lh, 18);
+        ctx.fill();
+      }
 
       ctx.restore();
     };
 
-    if (studioMode === 'label') {
+    if (studioMode === 'photo-poster') {
+      drawPhotoPoster(ctx, productImg, logoImg, palette, {
+        brand: brandName,
+        title: productName,
+        subtitle,
+        highlights: highlightsText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, 4),
+        note: usageNote,
+        phone: showPhone ? phone : '',
+        ornaments: showOrnaments,
+      });
+    } else if (studioMode === 'flat-label') {
+      ctx.fillStyle = palette.cardBg;
+      ctx.fillRect(0, 0, w, h);
+      drawStickerOnJar(w / 2, h * 0.48, w * 0.9, h * 0.86, false);
+      if (showOrnaments) drawOrnateFrame(ctx, w, h, palette.gold, palette.primary, 22);
+      if (badgeText.trim()) {
+        drawScallopedBadge(ctx, w - 132, 116, 56, badgeText, palette.primary, palette.goldLight, palette.textLight);
+      }
+      if (showPhone && phone.trim()) {
+        ctx.font = '700 28px system-ui, sans-serif';
+        ctx.fillStyle = palette.primary;
+        ctx.textAlign = 'center';
+        ctx.direction = 'ltr';
+        ctx.fillText(phone, w / 2, h - 44, w * 0.6);
+      }
+    } else if (studioMode === 'label') {
       // Clean luxury studio backdrop
       const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, w * 0.05, w * 0.5, h * 0.5, w * 0.78);
       bgGrad.addColorStop(0, '#FFFFFF');
@@ -884,34 +1287,34 @@ export function MedicineBrandStudio() {
       if (containerType === 'custom-photo' && productImg) {
         // Draw uploaded jar photo fitted nicely inside studio frame
         const imgAspect = productImg.width / productImg.height;
-        const targetW = w * 0.86;
-        const targetH = h * 0.86;
-        let dw = targetW;
-        let dh = dw / imgAspect;
-        if (dh > targetH) {
-          dh = targetH;
-          dw = dh * imgAspect;
-        }
+        const dw = closeUpJar
+          ? Math.max(w, h * imgAspect) * 1.13
+          : Math.min(w * 0.86, h * 0.86 * imgAspect);
+        const dh = dw / imgAspect;
         const dx = (w - dw) / 2;
-        const dy = (h - dh) / 2;
+        const dy = (h - dh) / 2 - (closeUpJar && showPhone && phone.trim() ? h * 0.035 : 0);
 
-        ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,0.18)';
-        ctx.shadowBlur = 28;
-        ctx.shadowOffsetY = 10;
-        drawRoundedRect(ctx, dx, dy, dw, dh, 28);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.clip();
-        ctx.drawImage(productImg, dx, dy, dw, dh);
-        ctx.restore();
+        if (closeUpJar) {
+          ctx.drawImage(productImg, dx, dy, dw, dh);
+        } else {
+          ctx.save();
+          ctx.shadowColor = 'rgba(0,0,0,0.18)';
+          ctx.shadowBlur = 28;
+          ctx.shadowOffsetY = 10;
+          drawRoundedRect(ctx, dx, dy, dw, dh, 28);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.clip();
+          ctx.drawImage(productImg, dx, dy, dw, dh);
+          ctx.restore();
+        }
 
         // Composite curved sticker onto user's uploaded jar
         const scale = labelScalePercent / 100;
         const labelW = Math.min(dw * 0.88, dw * scale);
-        const labelH = Math.min(dh * 0.44, labelW * 0.64);
-        const labelY = dy + (dh * labelYPercent) / 100;
+        const labelH = Math.min(dh * 0.44, labelW * (labelCopy.trim() ? 0.78 : 0.64));
+        const labelY = Math.min(dy + dh - labelH / 2, Math.max(dy + labelH / 2, dy + (dh * labelYPercent) / 100));
         drawStickerOnJar(w / 2, labelY, labelW, labelH, true);
       } else {
         const jarStyle = containerType === 'amber-jar' ? 'amber-jar' : 'white-jar';
@@ -959,7 +1362,7 @@ export function MedicineBrandStudio() {
         ctx.direction = 'ltr';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = '700 28px "Inter", system-ui, sans-serif';
+        ctx.font = '700 28px "Inter", "UKIJ Ekran", system-ui, sans-serif';
         ctx.fillStyle = palette.goldLight;
         ctx.fillText(phone, w / 2, py + pillH / 2 + 1);
         ctx.restore();
@@ -1027,7 +1430,8 @@ export function MedicineBrandStudio() {
             const scale = labelScalePercent / 100;
             const lw = Math.min(dw * 0.88, dw * scale);
             const lh = Math.min(dh * 0.45, lw * 0.64);
-            drawStickerOnJar(w / 2, dy + (dh * labelYPercent) / 100, lw, lh, true);
+            const ly = Math.min(dy + dh - lh / 2, Math.max(dy + lh / 2, dy + (dh * labelYPercent) / 100));
+            drawStickerOnJar(w / 2, ly, lw, lh, true);
           }
         } else {
           const jarW = w * 0.54;
@@ -1051,7 +1455,7 @@ export function MedicineBrandStudio() {
         }
       }
 
-      // Header: Alhayat circular logo + Product Title + Phone Pill
+      // Header: Brand circular logo + Product Title + Contact Pill
       const topPad = 48;
       if (logoImg) {
         drawCircularLogo(ctx, logoImg, w - 108, 108, 56, palette.gold);
@@ -1095,7 +1499,7 @@ export function MedicineBrandStudio() {
         ctx.direction = 'ltr';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = '700 30px "Inter", system-ui, sans-serif';
+        ctx.font = '700 30px "Inter", "UKIJ Ekran", system-ui, sans-serif';
         ctx.fillStyle = palette.goldLight;
         ctx.fillText(phone, w / 2, py + pillH / 2 + 1);
         ctx.restore();
@@ -1145,21 +1549,33 @@ export function MedicineBrandStudio() {
         cursorY += Math.round(w * 0.048);
       }
 
-      const bodyFontSize = Math.round(w * 0.025);
-      const lineStep = Math.round(bodyFontSize * 1.48);
-      ctx.font = `400 ${bodyFontSize}px "UKIJ Ekran", "Noto Naskh Arabic", sans-serif`;
-      ctx.fillStyle = '#FFFFFF';
-
-      for (const bullet of bullets) {
-        const lines = wrapTextLines(ctx, `• ${bullet}`, textMaxW);
-        for (const line of lines) {
-          if (cursorY + lineStep > cardY + cardH - 86) break;
-          ctx.fillText(line, textRightX, cursorY);
-          cursorY += lineStep;
-        }
+      const note = cleanLine(usageNote);
+      const contentHeight = cardY + cardH - 18 - cursorY;
+      const font = (size: number) => `400 ${size}px "UKIJ Ekran", "Noto Naskh Arabic", sans-serif`;
+      let bodyFontSize = Math.round(w * 0.025);
+      let lines: string[] = [];
+      let noteLines: string[] = [];
+      let lineStep = 0;
+      let noteStep = 0;
+      for (; bodyFontSize >= 16; bodyFontSize--) {
+        ctx.font = font(bodyFontSize);
+        lines = bullets.flatMap((bullet) => wrapTextLines(ctx, `• ${bullet}`, textMaxW));
+        lineStep = Math.ceil(bodyFontSize * 1.48);
+        const noteSize = Math.round(bodyFontSize * 0.9);
+        ctx.font = font(noteSize);
+        noteLines = wrapTextLines(ctx, note, textMaxW);
+        noteStep = Math.ceil(noteSize * 1.48);
+        if (lines.length * lineStep + noteLines.length * noteStep + (note ? 20 : 0) <= contentHeight) break;
       }
 
-      if (usageNote.trim() && cursorY + lineStep < cardY + cardH - 22) {
+      ctx.font = font(Math.max(16, bodyFontSize));
+      ctx.fillStyle = '#FFFFFF';
+      for (const line of lines) {
+        ctx.fillText(line, textRightX, cursorY, textMaxW);
+        cursorY += lineStep;
+      }
+
+      if (noteLines.length > 0) {
         cursorY += 8;
         ctx.strokeStyle = 'rgba(240, 215, 140, 0.25)';
         ctx.lineWidth = 1;
@@ -1169,13 +1585,11 @@ export function MedicineBrandStudio() {
         ctx.stroke();
         cursorY += 12;
 
-        ctx.font = `400 ${Math.round(w * 0.022)}px "UKIJ Ekran", "Noto Naskh Arabic", sans-serif`;
+        ctx.font = font(Math.round(Math.max(16, bodyFontSize) * 0.9));
         ctx.fillStyle = '#E2F1E8';
-        const noteLines = wrapTextLines(ctx, cleanLine(usageNote), textMaxW);
-        for (const line of noteLines.slice(0, 2)) {
-          if (cursorY + lineStep > cardY + cardH - 14) break;
-          ctx.fillText(line, textRightX, cursorY);
-          cursorY += Math.round(w * 0.032);
+        for (const line of noteLines) {
+          ctx.fillText(line, textRightX, cursorY, textMaxW);
+          cursorY += noteStep;
         }
       }
       ctx.restore();
@@ -1184,19 +1598,26 @@ export function MedicineBrandStudio() {
         drawOrnateFrame(ctx, w, h, palette.gold, palette.primary, 18);
       }
     }
+    return true;
   }, [
     aiBgSrc,
     badgeText,
     brandName,
+    closeUpJar,
     containerType,
     curvedTitle,
+    exportScale,
     highlightsText,
     labelScalePercent,
     labelTheme,
     labelYPercent,
+    labelCopy,
+    labelMode,
+    labelTitle,
     logoSrc,
     phone,
     posterBgType,
+    posterPhotoSrc,
     productName,
     productPhotoSrc,
     ratio,
@@ -1209,56 +1630,78 @@ export function MedicineBrandStudio() {
   ]);
 
   useEffect(() => {
-    void renderCanvas();
+    let cancelled = false;
+    void renderCanvas(() => cancelled).then((didRender) => {
+      if (didRender && !cancelled) setRendered({ draw: renderCanvas, tick: renderTick });
+    }).catch(() => {
+      if (!cancelled) setError('رەسىملەرنى تەكشۈرۈپ قايتا يۈكلەڭ، لايىھەنى سىزغىلى بولمىدى.');
+    });
+    return () => { cancelled = true; };
   }, [renderCanvas, renderTick]);
 
-  const handleDownloadPng = () => {
+  const previewReady = rendered?.draw === renderCanvas && rendered.tick === renderTick;
+  const handleDownload = async () => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || !previewReady || exporting || enhancingPhoto) return;
+    const { width, height } = canvas;
+    setExporting(true);
+    setError(null);
     try {
-      const dataUrl = canvas.toDataURL('image/png');
+      const blob = await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob((image) => image ? resolve(image) : reject(new Error('Export failed')), `image/${exportFormat}`, 0.94),
+      );
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = dataUrl;
-      a.download = `alhayat-${studioMode}-${Date.now()}.png`;
+      const name = productName.trim().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s+/g, '-').slice(0, 60) || 'product-studio';
+      a.href = url;
+      a.download = `${name}-${studioMode}-${width}x${height}.${exportFormat === 'jpeg' ? 'jpg' : 'png'}`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
 
-      // Save lightweight preview to History
-      const thumb = canvas.toDataURL('image/jpeg', 0.72);
-      addHistory({
-        type: 'image',
-        title: `${productName} (${studioMode === 'label' ? 'قۇتا ماركىسى' : 'دورا ئىلانى'})`,
-        input: { prompt: `${productName} — ${subtitle}`, brandName, studioMode, ratio },
-        output: thumb,
-        modelUsed: 'alhayat-brand-studio',
-      });
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch {
       setError('رەسىمنى چۈشۈرۈش مەغلۇپ بولدى.');
+    } finally {
+      setExporting(false);
     }
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+    <div dir="rtl" className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       {/* Left / Right Controls */}
-      <div className="lg:col-span-5 space-y-5 bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+      <div className="lg:col-span-5 space-y-5 studio-card p-6">
         <div className="flex items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Stamp className="w-5 h-5 text-emerald-600" />
-              <span>ئەلھايات — دورا ماركىسى ۋە ئىلان ستۇدىيەسى</span>
+              <span>مەھسۇلات ماركىسى ۋە ئىلان ستۇدىيەسى</span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              ئېنىق ئۇيغۇرچە خەت، مۇقىم لوگو ۋە نەقىشلىك قۇتا ماركىسى / تەشۋىقات پلاكاتى ياساش
+              قۇتا كۆرۈنۈشى، تەكشى چاپلاق ۋە تەشۋىقات پلاكاتى
             </p>
           </div>
         </div>
+        <div className="flex flex-wrap gap-2 text-xs">
+          <button type="button" disabled={draftBusy || extracting || generatingBg || enhancingPhoto} onClick={() => void handleDraft('save')} className="rounded-xl bg-emerald-600 px-3 py-2 font-bold text-white disabled:opacity-50">لايىھەنى ساقلاش</button>
+          <button type="button" disabled={draftBusy || extracting || generatingBg || enhancingPhoto} onClick={() => void handleDraft('load')} className="rounded-xl border border-slate-300 px-3 py-2 dark:border-slate-700 disabled:opacity-50">ساقلانغان لايىھەنى ئېچىش</button>
+        </div>
+        {notice && <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{notice}</p>}
 
         {/* Studio Mode Switcher */}
         <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+          <button type="button" aria-pressed={studioMode === 'photo-poster'} onClick={() => {
+            setStudioMode('photo-poster');
+            if (highlightsText.trim() || !rawDescription.trim()) return;
+            setHighlightsText(extractPosterHighlights(rawDescription, productName || extractStudioCopy(rawDescription).productName).join('\n'));
+          }} className={`flex items-center justify-center gap-2 rounded-xl px-2 py-2.5 text-xs font-bold ${studioMode === 'photo-poster' ? 'bg-emerald-600 text-white shadow-sm' : 'text-emerald-700 dark:text-emerald-300'}`}>
+            <Sparkles className="h-4 w-4 shrink-0" />
+            رەسىمدىن كەسپىي ئېلان
+          </button>
           <button
             type="button"
             onClick={() => setStudioMode('label')}
+            aria-pressed={studioMode === 'label'}
             className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
               studioMode === 'label'
                 ? 'bg-emerald-600 text-white shadow-sm'
@@ -1271,6 +1714,7 @@ export function MedicineBrandStudio() {
           <button
             type="button"
             onClick={() => setStudioMode('poster')}
+            aria-pressed={studioMode === 'poster'}
             className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
               studioMode === 'poster'
                 ? 'bg-emerald-600 text-white shadow-sm'
@@ -1278,9 +1722,50 @@ export function MedicineBrandStudio() {
             }`}
           >
             <LayoutTemplate className="w-3.5 h-3.5" />
-            <span>دورا تەشۋىقات ئىلانى</span>
+            <span>مەھسۇلات تەشۋىقات ئىلانى</span>
+          </button>
+          <button type="button" aria-pressed={studioMode === 'flat-label'} onClick={() => setStudioMode('flat-label')}
+            className={`rounded-xl px-2 py-2.5 text-xs font-bold ${studioMode === 'flat-label' ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300'}`}>
+            تەكشى چاپلاق
           </button>
         </div>
+
+        {studioMode === 'photo-poster' && (
+          <section aria-label="تېلېفون رەسىمىنى ياخشىلاش" className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-900 dark:bg-emerald-950/25">
+            <input ref={enhancementInputRef} type="file" accept={IMAGE_ACCEPT} onChange={(e) => void handleEnhancePhoto(e, 'poster')} className="hidden" />
+            <button type="button" onClick={() => enhancementInputRef.current?.click()}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-emerald-500 px-3 py-3 text-xs font-bold text-emerald-800 dark:text-emerald-200">
+              <Upload className="h-4 w-4 shrink-0" />
+              {photoVariants.length || posterPhotoSrc ? 'باشقا تېلېفون رەسىمى يۈكلەش' : 'تېلېفوندا تارتقان رەسىمنى يۈكلەش'}
+            </button>
+            {enhancementFileName && <p dir="auto" className="truncate text-xs text-slate-600 dark:text-slate-300">{enhancementFileName}</p>}
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              JPG، PNG، WEBP · 25 MB غىچە · رەسىم مۇشۇ ئۈسكۈنىدە ياخشىلىنىدۇ.
+            </p>
+            {enhancingPhoto && <p role="status" className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">ئۈچ خىل نۇسخا تەييارلىنىۋاتىدۇ…</p>}
+            {photoVariants.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-200">ئېلانغا ئىشلىتىدىغان رەسىمنى تاللاڭ</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {photoVariants.map((variant) => {
+                    const selected = variant.src === posterPhotoSrc;
+                    return (
+                      <button type="button" key={variant.id} aria-pressed={selected} onClick={() => selectEnhancedPhoto(variant)}
+                        className={`min-w-0 overflow-hidden rounded-xl border bg-white text-xs font-semibold dark:bg-slate-900 ${selected ? 'border-emerald-600 ring-2 ring-emerald-500' : 'border-slate-200 hover:border-emerald-400 dark:border-slate-700'}`}>
+                        <span className="relative block aspect-square bg-slate-100 dark:bg-slate-950">
+                          <Image src={variant.src} alt="" fill sizes="(max-width: 640px) 28vw, 132px" className="object-contain" unoptimized />
+                          {selected && <Check aria-hidden="true" className="absolute end-1 top-1 h-5 w-5 rounded-full bg-emerald-700 p-0.5 text-white" />}
+                        </span>
+                        <span className="block px-1 py-2">{variant.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {posterPhotoSrc && <p role="status" className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">تاللانغان رەسىم ئېلانغا ئورۇنلاشتۇرۇلدى.</p>}
+          </section>
+        )}
 
         {/* Brand Identity Card (Permanent Logo + Brand Name + Phone) */}
         <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/60 space-y-3">
@@ -1289,15 +1774,17 @@ export function MedicineBrandStudio() {
               مۇقىم ماركا ئارخىپى (لوگو ۋە نام)
             </span>
             <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={resetBrandLogo}
-                className="text-[11px] px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 flex items-center gap-1"
-                title="ئەسلىي ئەلھايات لوگوسىغا قايتۇرۇش"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>ئەسلىي لوگو</span>
-              </button>
+              {logoSrc && (
+                <button
+                  type="button"
+                  onClick={clearBrandLogo}
+                  className="text-[11px] px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 flex items-center gap-1"
+                  title="لوگونى ئۆچۈرۈش"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>لوگونى ئۆچۈرۈش</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={saveBrandProfile}
@@ -1310,15 +1797,19 @@ export function MedicineBrandStudio() {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="relative w-14 h-14 rounded-full overflow-hidden border-2 border-amber-500/80 bg-white flex-shrink-0">
-              <Image unoptimized src={logoSrc} alt="Alhayat Logo" width={56} height={56} className="w-full h-full object-cover" />
+            <div className="relative w-14 h-14 rounded-full overflow-hidden border-2 border-amber-500/80 bg-white dark:bg-slate-900 flex items-center justify-center flex-shrink-0">
+              {logoSrc ? (
+                <Image unoptimized src={logoSrc} alt="ماركا لوگوسى" width={56} height={56} className="w-full h-full object-cover" />
+              ) : (
+                <ImageIcon className="w-6 h-6 text-slate-400" />
+              )}
             </div>
             <div className="flex-1 space-y-2">
               <input
                 type="text"
                 value={brandName}
                 onChange={(e) => setBrandName(e.target.value)}
-                placeholder="ماركا نامى"
+                placeholder="ماركا ياكى دۇكان نامى (ئىختىيارىي)"
                 className="w-full px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500"
               />
               <div className="flex items-center gap-2">
@@ -1334,7 +1825,7 @@ export function MedicineBrandStudio() {
                   onClick={() => logoInputRef.current?.click()}
                   className="text-[11px] px-2.5 py-1 rounded-lg border border-dashed border-emerald-400 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/50 transition"
                 >
-                  باشقا لوگو ئالماشتۇرۇش
+                  {logoSrc ? 'باشقا لوگو ئالماشتۇرۇش' : 'لوگو يۈكلەش'}
                 </button>
                 <label className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
                   <input
@@ -1343,7 +1834,7 @@ export function MedicineBrandStudio() {
                     onChange={(e) => setShowPhone(e.target.checked)}
                     className="accent-emerald-600"
                   />
-                  <span>تېلېفون كۆرسىتىش</span>
+                  <span>ئالاقە ئادرېسىنى كۆرسىتىش</span>
                 </label>
               </div>
             </div>
@@ -1351,13 +1842,14 @@ export function MedicineBrandStudio() {
 
           {showPhone && (
             <div className="flex items-center gap-2">
-              <Phone className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+              <AtSign className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
               <input
                 type="text"
                 dir="ltr"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+90 531 374 95 99"
+                aria-label="ئالاقە ئادرېسى"
+                placeholder="تېلېفون ياكى @ئالاقە_ئادرېسى"
                 className="w-full px-3 py-1.5 text-xs font-mono rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
@@ -1367,29 +1859,38 @@ export function MedicineBrandStudio() {
         {/* AI Smart Copy Extractor */}
         <div className="space-y-3 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
           <div className="flex items-center justify-between gap-2">
-            <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
-              1. دورىنىڭ تولۇق چۈشەندۈرۈشىنى يوللاڭ (AI ئۆزى سۈزۈپ تىزىدۇ)
+            <label htmlFor="studio-source" className="text-xs font-bold text-slate-800 dark:text-slate-200">
+              مەھسۇلات چۈشەندۈرۈشى
             </label>
             <button
               type="button"
-              onClick={() => setRawDescription(SAMPLE_RAW_COPY)}
+              disabled={extracting}
+              onClick={() => setSourceDescription(SAMPLE_RAW_COPY)}
               className="text-[11px] text-emerald-600 dark:text-emerald-400 hover:underline"
             >
               ئۈلگە مەزمۇن
             </button>
           </div>
           <textarea
+            id="studio-source"
             rows={4}
+            maxLength={4000}
+            disabled={extracting}
             value={rawDescription}
-            onChange={(e) => setRawDescription(e.target.value)}
-            placeholder="دورىنىڭ ئىسمى، پايدىسى، ئىشلىتىش ئۇسۇلى يېزىلغان ئۇزۇن تېكىستنى مۇشۇ يەرگە چاپلاڭ..."
+            onChange={(e) => setSourceDescription(e.target.value)}
+            placeholder="بىرىنچى قۇرغا مەھسۇلات نامىنى، كېيىنكى قۇرلارغا تەپسىلاتلارنى يېزىڭ."
             className="w-full p-3 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 leading-relaxed resize-none"
           />
+          <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={extracting || !rawDescription.trim()} onClick={() => void handleExtractCopy(false)}
+            className="flex-1 rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white disabled:opacity-50">
+            بۇ ئۈسكۈنىدە سۈزۈش
+          </button>
           <button
             type="button"
-            onClick={handleExtractCopy}
+            onClick={() => void handleExtractCopy(true)}
             disabled={extracting || !rawDescription.trim()}
-            className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-2 transition shadow-sm"
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-emerald-600 px-3 py-2.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 disabled:opacity-50"
           >
             {extracting ? (
               <>
@@ -1399,21 +1900,37 @@ export function MedicineBrandStudio() {
             ) : (
               <>
                 <Wand2 className="w-3.5 h-3.5" />
-                <span>AI بىلەن مەزمۇننى سۈزۈپ ماركىغا تىزىش</span>
+                <span>AI بىلەن سۈزۈش</span>
               </>
             )}
           </button>
+          </div>
+          <p className="text-xs text-slate-600 dark:text-slate-400">AI نى تاللىسىڭىز، چۈشەندۈرۈش AI مۇلازىمىتىگە يوللىنىدۇ.</p>
+          {pendingCopy && (
+            <div className="space-y-2 rounded-xl border border-emerald-600/40 p-3 text-xs">
+              <p className="font-bold">{pendingCopy.productName}</p>
+              {pendingCopy.subtitle && <p>{pendingCopy.subtitle}</p>}
+              {pendingCopy.highlights.length > 0 && <ul className="list-inside list-disc">{pendingCopy.highlights.map((item, i) => <li key={i}>{item}</li>)}</ul>}
+              {pendingCopy.usageNote && <p>{pendingCopy.usageNote}</p>}
+              <div className="flex flex-wrap gap-3">
+                <button type="button" className="font-bold text-emerald-700 dark:text-emerald-300" onClick={() => applyCopy(pendingCopy)}>لايىھەگە ئىشلىتىش</button>
+                <button type="button" onClick={() => setPendingCopy(null)}>بىكار قىلىش</button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Fine-tune Extracted Copy */}
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div className="sm:col-span-2">
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                دورا ئىسمى
+              <label htmlFor="studio-product-name" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                مەھسۇلات ئىسمى
               </label>
               <input
+                id="studio-product-name"
                 type="text"
+                maxLength={60}
                 value={productName}
                 onChange={(e) => setProductName(e.target.value)}
                 className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500"
@@ -1426,6 +1943,7 @@ export function MedicineBrandStudio() {
               <input
                 type="text"
                 value={badgeText}
+                maxLength={24}
                 onChange={(e) => setBadgeText(e.target.value)}
                 placeholder="يېڭى"
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500"
@@ -1433,27 +1951,39 @@ export function MedicineBrandStudio() {
             </div>
           </div>
 
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-              قىسقا چۈشەندۈرۈش
-            </label>
-            <input
-              type="text"
-              value={subtitle}
-              onChange={(e) => setSubtitle(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-          </div>
+          {labelMode ? (
+            <div>
+              <label htmlFor="studio-label-description" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                ماركىنىڭ سول تەرىپىدىكى چۈشەندۈرۈش (3 قۇرغىچە)
+              </label>
+              <textarea id="studio-label-description" rows={3} maxLength={160} value={labelCopy}
+                onChange={(e) => setLabelDescription(e.target.value)}
+                className="w-full resize-y rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:ring-2 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
+            </div>
+          ) : (
+            <div>
+              <label htmlFor="studio-subtitle" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                قىسقا چۈشەندۈرۈش
+              </label>
+              <input id="studio-subtitle" type="text" value={subtitle} maxLength={90}
+                onChange={(e) => setSubtitle(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:ring-2 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
+            </div>
+          )}
 
-          {studioMode === 'poster' && (
+          {(studioMode === 'poster' || studioMode === 'photo-poster') && (
             <>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  ئاساسلىق ئۈنۈملىرى (ھەر قۇردا بىردىن)
+                <label htmlFor="studio-highlights" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  مەھسۇلات تەپسىلاتى (ئەڭ كۆپ تۆت قۇر)
                 </label>
                 <textarea
+                  id="studio-highlights"
                   rows={3}
                   value={highlightsText}
+                  maxLength={studioMode === 'photo-poster' ? 480 : 380}
                   onChange={(e) => setHighlightsText(e.target.value)}
                   className="w-full p-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
                 />
@@ -1465,6 +1995,7 @@ export function MedicineBrandStudio() {
                 <textarea
                   rows={2}
                   value={usageNote}
+                  maxLength={220}
                   onChange={(e) => setUsageNote(e.target.value)}
                   className="w-full p-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
                 />
@@ -1475,6 +2006,7 @@ export function MedicineBrandStudio() {
 
         {/* Container / Background Controls */}
         <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+          {(studioMode === 'label' || studioMode === 'poster') && <>
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
               {studioMode === 'label' ? 'قۇتا شەكلى ياكى ئۆز رەسىمىڭىز' : 'پلاكات ئارقا كۆرۈنۈشى ۋە مەھسۇلات'}
@@ -1482,8 +2014,10 @@ export function MedicineBrandStudio() {
             {productPhotoSrc && (
               <button
                 type="button"
+                disabled={enhancingPhoto}
                 onClick={() => {
                   setProductPhotoSrc(null);
+                  setProductPhotoEnhanced(false);
                   if (containerType === 'custom-photo') setContainerType('white-jar');
                   if (posterBgType === 'custom-photo') setPosterBgType('botanical-studio');
                 }}
@@ -1498,27 +2032,37 @@ export function MedicineBrandStudio() {
             ref={productPhotoInputRef}
             type="file"
             accept={IMAGE_ACCEPT}
-            onChange={(e) =>
-              handleUploadImage(e, (dataUrl) => {
-                setProductPhotoSrc(dataUrl);
-                if (studioMode === 'label') setContainerType('custom-photo');
-              })
-            }
+            onChange={(e) => void handleEnhancePhoto(e, 'jar')}
             className="hidden"
           />
 
           <button
             type="button"
+            disabled={enhancingPhoto}
             onClick={() => productPhotoInputRef.current?.click()}
             className="w-full py-2.5 px-3 rounded-xl border border-dashed border-emerald-400 dark:border-emerald-700 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/30 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center justify-center gap-2 transition"
           >
             <Upload className="w-4 h-4" />
             <span>
-              {productPhotoSrc
-                ? 'باشقا قۇتا / دورا رەسىمى ئالماشتۇرۇش'
-                : 'ئۆز دورا قۇتىڭىزنىڭ رەسىمىنى يۈكلەش (ئىختىيارىي)'}
+              {enhancingPhoto
+                ? 'قۇتا سۈرىتى ياخشىلىنىۋاتىدۇ…'
+                : productPhotoSrc
+                ? 'باشقا قۇتا / مەھسۇلات رەسىمى ئالماشتۇرۇش'
+                : 'ئۆز مەھسۇلات قۇتىڭىزنىڭ رەسىمىنى يۈكلەش (ئىختىيارىي)'}
             </span>
           </button>
+          {productPhotoSrc && !productPhotoEnhanced && (
+            <button type="button" disabled={enhancingPhoto} onClick={() => void enhanceJarPhoto(productPhotoSrc, false)}
+              className="text-xs font-semibold text-emerald-700 hover:underline disabled:opacity-50 dark:text-emerald-300">
+              بار قۇتا سۈرىتىنى ياخشىلاش
+            </button>
+          )}
+          {studioMode === 'label' && containerType === 'custom-photo' && productPhotoSrc && (
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+              <input type="checkbox" checked={closeUpJar} onChange={(e) => setCloseUpJar(e.target.checked)} className="accent-emerald-600" />
+              قۇتىنى يېقىندىن كۆرسىتىش
+            </label>
+          )}
 
           {studioMode === 'label' ? (
             <div className="grid grid-cols-3 gap-2">
@@ -1648,6 +2192,7 @@ export function MedicineBrandStudio() {
             </div>
           )}
 
+          </>}
           {/* Theme + Ratio + Toggles */}
           <div className="grid grid-cols-3 gap-2">
             {[
@@ -1670,7 +2215,7 @@ export function MedicineBrandStudio() {
             ))}
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          {(studioMode === 'label' || studioMode === 'poster') && <div className="grid grid-cols-3 gap-2">
             {(Object.keys(RATIO_DIMENSIONS) as StudioRatio[]).map((r) => (
               <button
                 key={r}
@@ -1685,7 +2230,7 @@ export function MedicineBrandStudio() {
                 {RATIO_DIMENSIONS[r].label}
               </button>
             ))}
-          </div>
+          </div>}
 
           <div className="flex flex-wrap gap-4 text-xs text-slate-700 dark:text-slate-300 pt-1">
             <label className="flex items-center gap-2 cursor-pointer">
@@ -1697,7 +2242,7 @@ export function MedicineBrandStudio() {
               />
               <span>نەقىشلىك ئالتۇن رامكا</span>
             </label>
-            <label className="flex items-center gap-2 cursor-pointer">
+            {(studioMode === 'label' || studioMode === 'poster') && <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
                 checked={curvedTitle}
@@ -1705,12 +2250,12 @@ export function MedicineBrandStudio() {
                 className="accent-emerald-600"
               />
               <span>قۇتا يۈزىگە ئەگىپ يېزىش</span>
-            </label>
+            </label>}
           </div>
         </div>
 
         {error && (
-          <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
+          <div role="alert" className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
             <span>{error}</span>
           </div>
@@ -1718,12 +2263,12 @@ export function MedicineBrandStudio() {
       </div>
 
       {/* Live High-Res Canvas Preview Column */}
-      <div className="lg:col-span-7 space-y-4">
-        <div className="bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+      <div className="lg:col-span-7 lg:sticky lg:top-24 space-y-4">
+        <div className="studio-card p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
             <h3 className="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2">
               <ImageIcon className="w-4 h-4 text-emerald-500" />
-              <span>نەق مەيدان لايىھە كۆرۈنۈشى ({RATIO_DIMENSIONS[ratio].w}×{RATIO_DIMENSIONS[ratio].h})</span>
+              <span>لايىھە كۆرۈنۈشى <bdi>({previewDimensions.w * exportScale}×{previewDimensions.h * exportScale})</bdi></span>
             </h3>
             <div className="flex items-center gap-2">
               <button
@@ -1736,18 +2281,36 @@ export function MedicineBrandStudio() {
               </button>
               <button
                 type="button"
-                onClick={handleDownloadPng}
-                className="flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-md shadow-emerald-500/20 transition"
+                onClick={() => void handleDownload()}
+                disabled={!previewReady || exporting || enhancingPhoto || !productName.trim() || (studioMode === 'photo-poster' && !posterPhotoSrc)}
+                className="flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-md shadow-emerald-500/20 transition disabled:opacity-50"
               >
                 <Download className="w-4 h-4" />
-                <span>سۈپەتلىك PNG چۈشۈرۈش</span>
+                <span>{exporting ? 'تەييارلىنىۋاتىدۇ…' : 'رەسىم چۈشۈرۈش'}</span>
               </button>
             </div>
           </div>
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <label className="flex items-center gap-2">
+              ئېنىقلىق
+              <select className="rounded-lg border border-slate-300 bg-transparent px-2 py-1 dark:border-slate-700 dark:bg-slate-900" value={exportScale} onChange={(e) => setExportScale(e.target.value === '2' ? 2 : 1)}>
+                <option value="1">1×</option><option value="2">2×</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              ھۆججەت تىپى
+              <select className="rounded-lg border border-slate-300 bg-transparent px-2 py-1 dark:border-slate-700 dark:bg-slate-900" value={exportFormat} onChange={(e) => setExportFormat(e.target.value === 'jpeg' ? 'jpeg' : 'png')}>
+                <option value="png">PNG</option><option value="jpeg">JPG</option>
+              </select>
+            </label>
+            {!productName.trim() && <span className="text-slate-600 dark:text-slate-400">چۈشۈرۈش ئۈچۈن مەھسۇلات نامىنى كىرگۈزۈڭ.</span>}
+            {studioMode === 'photo-poster' && !posterPhotoSrc && <span className="text-slate-600 dark:text-slate-400">چۈشۈرۈش ئۈچۈن ياخشىلانغان رەسىمدىن بىرنى تاللاڭ.</span>}
+          </div>
 
-          <div className="flex items-center justify-center bg-slate-100 dark:bg-slate-950/60 rounded-2xl p-4 border border-dashed border-slate-200 dark:border-slate-800">
+          <div aria-busy={!previewReady} className="flex items-center justify-center bg-slate-100 dark:bg-slate-950/60 rounded-2xl p-4 border border-dashed border-slate-200 dark:border-slate-800">
             <canvas
               ref={canvasRef}
+              aria-label="مەھسۇلات لايىھەسىنىڭ كۆرۈنۈشى"
               className="max-w-full max-h-[620px] w-auto h-auto rounded-xl shadow-xl border border-slate-200 dark:border-slate-800"
             />
           </div>

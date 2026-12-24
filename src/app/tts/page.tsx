@@ -68,7 +68,7 @@ export default function TTSPage() {
     if (!text.trim() || loading) return;
     setLoading(true);
     setError(null);
-    setAudioUrl(null);
+    handleStop();
     try {
       if (selectedModels.tts.startsWith('browser-native:')) {
         const synth = window.speechSynthesis;
@@ -89,6 +89,7 @@ export default function TTSPage() {
           setIsPlaying(false);
           if (!['canceled', 'interrupted'].includes(event.error)) setError('توركۆرگۈچ ئاۋازنى قويالمىدى.');
         };
+        setAudioUrl(null);
         synth.speak(utterance);
         return;
       }
@@ -128,7 +129,7 @@ export default function TTSPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
         {/* Left Column: Text Input & Sample Prompts */}
-        <div className="lg:col-span-7 space-y-6 bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="lg:col-span-7 space-y-6 studio-card p-6">
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Mic className="w-5 h-5 text-amber-500" />
@@ -149,6 +150,7 @@ export default function TTSPage() {
               maxLength={MAX_TTS_CHARS}
               onChange={(e) => setText(e.target.value)}
               placeholder={t.ttsPlaceholder}
+              aria-label={t.ttsInputLabel}
               className="w-full p-4 text-sm rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:ring-2 focus:ring-amber-500 outline-none leading-relaxed resize-none"
             />
           </div>
@@ -173,7 +175,7 @@ export default function TTSPage() {
         </div>
 
         {/* Right Column: Audio Controls & Player */}
-        <div className="lg:col-span-5 space-y-6 bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="lg:col-span-5 space-y-6 studio-card p-6">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
             <Sliders className="w-4 h-4 text-amber-500" />
             <span>ئاۋاز پارامېتىرلىرى ۋە تەڭشەك</span>
@@ -263,7 +265,7 @@ export default function TTSPage() {
           </div>
 
           {error && (
-            <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
+            <div role="alert" className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{error}</span>
             </div>

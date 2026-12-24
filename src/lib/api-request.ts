@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isRequestAdminAuthenticated } from './admin-auth';
 import { apiRateLimiter, getClientIp } from './rate-limit';
+import { configuredModel, isModelId } from './server-models';
+import type { FeatureCategory } from '@/types';
 
 export const DEFAULT_TEXT_MODEL = 'google/gemini-3.5-flash-lite';
 export const MEDIA_REQUEST_BYTES = 4 * 1024 * 1024 + 32 * 1024;
@@ -23,6 +25,17 @@ export function apiErrorResponse(error: unknown) {
 export function requireRateLimit(req: Request, category: string, limit: number) {
   if (!apiRateLimiter.check(limit, `${category}:${getClientIp(req)}`).success) {
     throw new ApiError(429, 'بەك كۆپ تەلەپ ئەۋەتىلدى. بىر مىنۇتتىن كېيىن قايتا سىناڭ.');
+  }
+}
+
+export function requireSameOrigin(req: NextRequest) {
+  const origin = req.headers.get('origin');
+  const site = req.headers.get('sec-fetch-site');
+  const requestHost = req.headers.get('host') ?? req.nextUrl.host;
+  const originHost = origin && URL.canParse(origin) ? new URL(origin).host : null;
+  if ((site && site !== 'same-origin' && site !== 'none') ||
+      (origin && originHost !== requestHost)) {
+    throw new ApiError(403, 'تەلەپنىڭ كېلىش مەنبەسى ئىناۋەتسىز.');
   }
 }
 
@@ -87,9 +100,9 @@ export function readProviderKeys(body: Record<string, unknown>) {
   return { openRouterApiKey, geminiApiKey };
 }
 
-export function readAIOptions(req: NextRequest, body: Record<string, unknown>, defaultModel = DEFAULT_TEXT_MODEL) {
+export async function readAIOptions(req: NextRequest, body: Record<string, unknown>, defaultModel = DEFAULT_TEXT_MODEL, category?: FeatureCategory) {
   const model = textField(body.model, 'مودېل', 160, defaultModel);
-  if (!/^[\w.-]+(?:[/:][\w.-]+)*$/.test(model) || model.split(/[/:]/).some((part) => part === '.' || part === '..')) {
+  if (!isModelId(model)) {
     throw new ApiError(400, 'مودېل نامى ئىناۋەتسىز.');
   }
   const keys = readProviderKeys(body);
@@ -99,13 +112,23 @@ export function readAIOptions(req: NextRequest, body: Record<string, unknown>, d
   const useServerKeys = !keys.openRouterApiKey && !keys.geminiApiKey &&
     (isAdmin || process.env.ALLOW_PUBLIC_AI === 'true');
   if (useServerKeys) {
+    const openRouterApiKey = process.env.OPENROUTER_API_KEY?.trim() || '';
+    const geminiApiKey = process.env.GEMINI_API_KEY?.trim() || '';
+    const serverModel = isAdmin ? model : category ? await configuredModel(category, defaultModel) : defaultModel;
     return {
-      model: isAdmin || model.startsWith('pollinations:') ? model : defaultModel,
-      openRouterApiKey: process.env.OPENROUTER_API_KEY?.trim() || '',
-      geminiApiKey: process.env.GEMINI_API_KEY?.trim() || '',
+      isAdmin,
+      model: serverModel === 'gemini-direct:gemini-3.5-flash-lite' && !geminiApiKey && openRouterApiKey
+        ? DEFAULT_TEXT_MODEL : serverModel,
+      openRouterApiKey,
+      geminiApiKey,
     };
   }
-  return { model, ...keys };
+  return {
+    isAdmin,
+    model: model === 'gemini-direct:gemini-3.5-flash-lite' && !keys.geminiApiKey && keys.openRouterApiKey
+      ? DEFAULT_TEXT_MODEL : model,
+    ...keys,
+  };
 }
 
 export function noProviderKey(provider?: string): never {
@@ -115,7 +138,9 @@ export function noProviderKey(provider?: string): never {
 
 export async function providerFetch(url: string, init: RequestInit, timeout = 45_000) {
   try {
-    return await fetch(url, { ...init, cache: 'no-store', signal: AbortSignal.timeout(timeout) });
+    const deadline = AbortSignal.timeout(timeout);
+    const signal = init.signal ? AbortSignal.any([init.signal, deadline]) : deadline;
+    return await fetch(url, { ...init, cache: 'no-store', signal });
   } catch (error) {
     if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
       throw new ApiError(504, 'مۇلازىمېتىر بەلگىلەنگەن ۋاقىتتا جاۋاب بەرمىدى. قايتا سىناڭ.');

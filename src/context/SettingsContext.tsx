@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { Language, Theme, HistoryItem, FeatureCategory } from '../types';
 import { ug } from '../locales/ug';
 import { en } from '../locales/en';
@@ -8,6 +8,8 @@ import { ar } from '../locales/ar';
 import { tr } from '../locales/tr';
 import { DEFAULT_SELECTED_MODELS } from '../lib/constants';
 import { supabase } from '../lib/supabase';
+import { browserHistory } from '../lib/browser-history';
+import { useAuth } from './AuthContext';
 
 interface SettingsContextType {
   language: Language;
@@ -50,8 +52,22 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     stt: '',
     marketing: '',
   });
-  const [history, setHistoryState] = useState<HistoryItem[]>([]);
+  const { user, isLoading } = useAuth();
+  const scope = user?.id ?? 'guest';
+  const scopeRef = useRef(scope);
+  const [storedHistory, setHistoryState] = useState<{ scope: string; items: HistoryItem[] }>();
+  const history = !isLoading && storedHistory?.scope === scope ? storedHistory.items : [];
   const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    scopeRef.current = scope;
+    if (isLoading) return;
+    let active = true;
+    void browserHistory(scope).then((items) => {
+      if (active) setHistoryState((current) => current?.scope === scope ? current : { scope, items });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [scope, isLoading]);
 
   useEffect(() => {
     setIsMounted(true);
@@ -92,7 +108,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
         }
         if (defaults.image === 'google/gemini-3.8-flash' || defaults.image === 'google/gemini-3.1-flash-image') defaults.image = DEFAULT_SELECTED_MODELS.image;
-        if (['google/gemini-3.8-flash', 'gemini-direct:gemini-3.8-flash'].includes(defaults.tts)) defaults.tts = DEFAULT_SELECTED_MODELS.tts;
+        if (['google/gemini-3.8-flash', 'gemini-direct:gemini-3.8-flash', 'gemini-direct:gemini-2.5-flash-preview-tts', 'gemini-direct:gemini-2.5-pro-preview-tts'].includes(defaults.tts)) defaults.tts = DEFAULT_SELECTED_MODELS.tts;
         if (defaults.video === 'google/veo-2.0-generate-001') defaults.video = DEFAULT_SELECTED_MODELS.video;
         for (const category of Object.keys(defaults) as FeatureCategory[]) {
           if (defaults[category] === 'gemini-direct:gemini-2.5-flash') {
@@ -108,11 +124,6 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setCustomModelsState((current) => ({ ...current, ...stored }));
       }
 
-      const savedHistory = localStorage.getItem('app_history');
-      if (savedHistory) {
-        const stored = JSON.parse(savedHistory);
-        if (Array.isArray(stored)) setHistoryState(stored.filter((item) => item && typeof item.id === 'string' && typeof item.title === 'string'));
-      }
     } catch (e) {
       console.error('Error loading settings from localStorage', e);
     }
@@ -228,36 +239,30 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   };
 
+  const updateHistory = (update: (items: HistoryItem[]) => HistoryItem[]) => {
+    if (scopeRef.current === scope) {
+      setHistoryState((current) => ({ scope, items: update(current?.scope === scope ? current.items : []) }));
+    }
+    void browserHistory(scope, update).then((items) => {
+      if (scopeRef.current === scope) setHistoryState({ scope, items });
+    }).catch(() => {});
+  };
+
   const addHistory = (item: Omit<HistoryItem, 'id' | 'timestamp'>) => {
     const newItem: HistoryItem = {
       ...item,
       id: Math.random().toString(36).substring(2, 9),
       timestamp: Date.now(),
     };
-    setHistoryState((prev) => {
-      const updated = [newItem, ...prev].slice(0, 100);
-      try {
-        localStorage.setItem('app_history', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+    updateHistory((items) => [newItem, ...items].slice(0, 100));
   };
 
   const removeHistoryItem = (id: string) => {
-    setHistoryState((prev) => {
-      const updated = prev.filter((item) => item.id !== id);
-      try {
-        localStorage.setItem('app_history', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+    updateHistory((items) => items.filter((item) => item.id !== id));
   };
 
   const clearHistory = () => {
-    setHistoryState([]);
-    try {
-      localStorage.removeItem('app_history');
-    } catch {}
+    updateHistory(() => []);
   };
 
   const locales: Record<Language, typeof ug> = { ug, en, ar, tr };

@@ -209,7 +209,7 @@ export const Sidebar: React.FC = () => {
           <Cpu className="w-3.5 h-3.5 text-blue-500" />
         </div>
         <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
-          Gemini 3.8 Flash · Multi-Cloud
+          Gemini &amp; Multi-Cloud Studio
         </div>
       </div>
     </aside>

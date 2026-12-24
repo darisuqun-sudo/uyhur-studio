@@ -39,6 +39,7 @@ export default function SettingsPage() {
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [batchApplied, setBatchApplied] = useState(false);
   const [testingKeys, setTestingKeys] = useState(false);
+  const [keyTestError, setKeyTestError] = useState('');
   const [testResults, setTestResults] = useState<{
     openRouter?: { valid: boolean; message: string };
     gemini?: { valid: boolean; message: string };
@@ -46,11 +47,11 @@ export default function SettingsPage() {
 
   // Sync API keys when loaded from localStorage
   useEffect(() => {
-    if (openRouterApiKey) setLocalOpenRouterKey(openRouterApiKey);
+    setLocalOpenRouterKey(openRouterApiKey);
   }, [openRouterApiKey]);
 
   useEffect(() => {
-    if (geminiApiKey) setLocalGeminiKey(geminiApiKey);
+    setLocalGeminiKey(geminiApiKey);
   }, [geminiApiKey]);
 
   const categories = [
@@ -72,12 +73,13 @@ export default function SettingsPage() {
   };
 
   const handleVerifyKeys = async () => {
+    setKeyTestError('');
+    setTestResults(null);
     if (!localOpenRouterKey.trim() && !localGeminiKey.trim()) {
-      alert('سىناش ئۈچۈن ئالدى بىلەن OpenRouter ياكى Gemini API ئاچقۇچىڭىزنى كىرگۈزۈڭ.');
+      setKeyTestError('سىناش ئۈچۈن ئالدى بىلەن OpenRouter ياكى Gemini API ئاچقۇچىڭىزنى كىرگۈزۈڭ.');
       return;
     }
     setTestingKeys(true);
-    setTestResults(null);
     try {
       const res = await fetch('/api/verify-keys', {
         method: 'POST',
@@ -91,9 +93,7 @@ export default function SettingsPage() {
       if (!res.ok) throw new Error(data.error);
       setTestResults(data.results || {});
     } catch (error) {
-      setTestResults({
-        openRouter: { valid: false, message: error instanceof Error ? error.message : 'تور ئۇلىنىشى مەغلۇپ بولدى' },
-      });
+      setKeyTestError(error instanceof Error ? error.message : 'تور ئۇلىنىشى مەغلۇپ بولدى.');
     } finally {
       setTestingKeys(false);
     }
@@ -135,7 +135,7 @@ export default function SettingsPage() {
       <form onSubmit={handleSave} className="space-y-8">
         
         {/* Section 0: Language Selection */}
-        <div className="bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div className="studio-card p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Globe className="w-4 h-4 text-blue-500" />
@@ -179,7 +179,7 @@ export default function SettingsPage() {
         </div>
 
         {/* Section 1: API Keys */}
-        <div className="bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+        <div className="studio-card p-6 space-y-5">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Key className="w-4 h-4 text-purple-500" />
@@ -255,6 +255,7 @@ export default function SettingsPage() {
               <span>{testingKeys ? 'ئاچقۇچ ئۇلىنىشى سىنىلىۋاتىدۇ...' : 'ئاچقۇچ ئۇلىنىشىنى سىناش (Test Connection)'}</span>
             </button>
 
+            {keyTestError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{keyTestError}</p>}
             {testResults && (
               <div className="flex flex-col sm:flex-row gap-2 text-xs">
                 {testResults.openRouter && (
@@ -285,7 +286,7 @@ export default function SettingsPage() {
         </div>
 
         {/* Section 2: Model Routing for Each Feature */}
-        <div className="bg-white dark:bg-slate-900/80 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
+        <div className="studio-card p-6 space-y-6">
           <div className="flex items-center justify-between flex-wrap gap-4">
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">

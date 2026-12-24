@@ -1,3 +1,4 @@
+import { recordGeneration } from '@/lib/server-models';
 import { NextRequest, NextResponse } from 'next/server';
 import { callAIModel } from '@/lib/api-helpers';
 import { apiErrorResponse, choiceField, readAIOptions, readJson, requireRateLimit, textField } from '@/lib/api-request';
@@ -22,9 +23,10 @@ export async function POST(req: NextRequest) {
     const text = textField(body.text, 'تېكىست', 20_000);
     const mode = choiceField(body.mode, ['grammar', 'polish', 'expand', 'summarize', 'latin'], 'grammar');
     const result = await callAIModel({
-      ...readAIOptions(req, body),
+      ...(await readAIOptions(req, body, undefined, 'writer')),
       messages: [{ role: 'system', content: modePromptMap[mode] }, { role: 'user', content: text }],
     });
+    recordGeneration('writer', result.model, result.provider);
     return NextResponse.json({ ...result, result: result.text, mode });
   } catch (error) {
     return apiErrorResponse(error);

@@ -9,9 +9,11 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        uyghur: ['"UKIJ Ekran"', 'UKIJEkran', '"UKIJ Tuz"', '"Microsoft Uighur"', '"Noto Naskh Arabic"', 'sans-serif'],
+        uyghur: ['"UKIJ Ekran"', 'UKIJEkran', '"Noto Naskh Arabic"', 'sans-serif'],
         sans: ['"UKIJ Ekran"', 'Inter', 'system-ui', 'sans-serif'],
-        ekran: ['"UKIJ Ekran"', 'UKIJEkran', '"UKIJ Tuz"', '"Microsoft Uighur"', 'sans-serif'],
+        serif: ['"UKIJ Ekran"', 'Georgia', 'serif'],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', '"UKIJ Ekran"', 'monospace'],
+        ekran: ['"UKIJ Ekran"', 'UKIJEkran', '"Noto Naskh Arabic"', 'sans-serif'],
       },
       colors: {
         brand: {

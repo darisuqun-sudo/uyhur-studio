@@ -9,6 +9,8 @@ export const ar = {
   navVideo: "إعلانات المنتجات",
   navOcr: "التعرف البصري (OCR)",
   navWriter: "استوديو الكتابة",
+  startRecording: "بدء التسجيل",
+  stopRecording: "إيقاف التسجيل",
   navStt: "تحويل الصوت لنص (STT)",
   navMarketing: "منصة التسويق",
   navChat: "المحادثة الذكية",
@@ -38,6 +40,12 @@ export const ar = {
   heroDesc: "منصة ذكية متعددة اللغات والأويغورية: ترجمة فائقة الدقة، توليد صور احترافية، تحويل النص لصوت طبيعي، إعلانات منتجات سينمائية بدون وجوه بشرية، مع حرية اختيار النماذج.",
   startExploring: "ابدأ الآن",
   exploreFeatures: "استكشف الميزات",
+  toolFilterAll: "جميع الأدوات",
+  toolFilterLanguage: "اللغة والكتابة",
+  toolFilterVision: "الصور والفيديو",
+  toolFilterAudio: "الصوت والكلام",
+  toolFilterAssistant: "المحادثة والتسويق",
+  partialImages: "تم إنشاء {completed} من {requested} صور. أعد المحاولة لإنشاء المزيد.",
   featuresHeading: "الميزات الأساسية",
 
   featureImageTitle: "توليد الصور بالذكاء الاصطناعي",
@@ -47,13 +55,13 @@ export const ar = {
   featureTranslateDesc: "ترجمة دقيقة وسلسة بين الأويغورية والإنجليزية والتركية والعربية، مع دعم كامل للأساليب الرسمية والأدبية والتقنية.",
 
   featureTtsTitle: "القراءة الصوتية الطبيعية",
-  featureTtsDesc: "تحويل النصوص إلى صوت طبيعي نقي، مع إمكانية اختيار الصوت وضبط السرعة والتحميل المباشر للملف الصوتي.",
+  featureTtsDesc: "حوّل النص إلى كلام واختر الصوت والسرعة ثم نزّل ملف WAV.",
 
   featureVideoTitle: "فيديو إعلانات المنتجات",
-  featureVideoDesc: "أنشئ فيديو إعلاني سينمائي احترافي بصورة منتج واحدة فقط، مع ضمان تام لخلوه من الوجوه والأشخاص.",
+  featureVideoDesc: "خطط لإعلان منتج وأنشئ فيديو بنموذج مدعوم.",
 
   featureChatTitle: "المساعد الحواري الذكي",
-  featureChatDesc: "محادثة حرة متعددة اللغات، فهم المستندات، كتابة الأكواد، مع تقمص أدوار المعلم والمترجم والمستشار.",
+  featureChatDesc: "تحاور بعدة لغات مع مساعد أو مترجم أو معلم أو كاتب.",
 
   featureOcrTitle: "استخراج النصوص من الصور (Vision OCR)",
   featureOcrDesc: "التعرف على النصوص من أي وثيقة أو كتاب أو صورة بدقة فائقة تصل إلى 99% مع التصحيح والترجمة الفورية.",
@@ -87,6 +95,9 @@ export const ar = {
 
   // Translation Page
   sourceTextLabel: "النص الأصلي",
+  sourceLanguage: "لغة المصدر",
+  targetLanguage: "اللغة الهدف",
+  customTranslationStyle: "أسلوب ترجمة مخصص (اختياري)",
   sourcePlaceholder: "أدخل النص المراد ترجمته هنا...",
   targetTextLabel: "النص المترجم",
   targetPlaceholder: "ستظهر نتيجة الترجمة هنا...",
@@ -107,6 +118,7 @@ export const ar = {
   roleChat: "محادثة يومية ودية",
   translateBtn: "ترجمة النص",
   translating: "جارٍ الترجمة...",
+  copyFailed: "تعذر النسخ. حدد النص وانسخه يدويًا.",
   copyText: "نسخ النص",
   copied: "تم النسخ!",
   speakText: "قراءة صوتية",
@@ -141,7 +153,7 @@ export const ar = {
   duration5s: "5 ثوانٍ (سريع وخاطف)",
   duration8s: "8 ثوانٍ (قياسي متوازن)",
   duration15s: "15 ثانية (عرض كامل ومفصل)",
-  humanFreeBadge: "🛡 ضمان الخلو التام من الأشخاص والوجوه (التركيز بنسبة 100% على جماليات المنتج)",
+  humanFreeBadge: "مشاهد تركز على المنتج",
   generateVideoBtn: "إنشاء سيناريو وخطة الفيديو الإعلاني",
   generatingVideo: "جارٍ تخطيط السيناريو والمشاهد الاحترافية...",
   storyboardTitle: "سيناريو الإعلان والمشاهد التفصيلية (Shot Breakdown)",

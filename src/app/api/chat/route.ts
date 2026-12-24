@@ -1,3 +1,4 @@
+import { recordGeneration } from '@/lib/server-models';
 import { NextRequest, NextResponse } from 'next/server';
 import { AIMessage, callAIModel } from '@/lib/api-helpers';
 import { ApiError, apiErrorResponse, readAIOptions, readJson, requireRateLimit, textField } from '@/lib/api-request';
@@ -20,7 +21,8 @@ export async function POST(req: NextRequest) {
     if (!messages.some((message) => message.role === 'system')) {
       messages.unshift({ role: 'system', content: 'You are a helpful multilingual assistant. Respond in the user’s language. For Uyghur replies, use natural Standard Uyghur Arabic script.' });
     }
-    const result = await callAIModel({ ...readAIOptions(req, body), messages });
+    const result = await callAIModel({ ...(await readAIOptions(req, body, undefined, 'chat')), messages, signal: req.signal });
+    recordGeneration('chat', result.model, result.provider);
     return NextResponse.json({ reply: result.text, model: result.model, provider: result.provider });
   } catch (error) {
     return apiErrorResponse(error);
