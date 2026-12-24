@@ -7,6 +7,27 @@ import { Sidebar } from '../components/Sidebar';
 import { Footer } from '../components/Footer';
 import { AuthModal } from '../components/AuthModal';
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://uyhur-studio.vercel.app';
+
+const themeInitScript = `
+(function(){
+  try {
+    var root = document.documentElement;
+    var theme = localStorage.getItem('app_theme');
+    if (theme === 'light') {
+      root.classList.remove('dark');
+    } else {
+      root.classList.add('dark');
+    }
+    var lang = localStorage.getItem('app_language');
+    if (lang === 'ug' || lang === 'en' || lang === 'ar' || lang === 'tr') {
+      root.lang = lang;
+      root.dir = (lang === 'ug' || lang === 'ar') ? 'rtl' : 'ltr';
+    }
+  } catch (e) {}
+})();
+`;
+
 export const viewport: Viewport = {
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#ffffff' },
@@ -18,7 +39,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://uyhur-studio.vercel.app'),
+  metadataBase: new URL(siteUrl),
   title: {
     default: 'ئاقىللار مۇنبىرى — ئىزدەن سۈنئىي ئىدراك سۇپىسى',
     template: '%s | ئاقىللار مۇنبىرى (Izden AI)',
@@ -34,7 +55,7 @@ export const metadata: Metadata = {
     'ئۇيغۇرچە سۈنئىي ئىدراك',
     'Uyghur AI',
     'OpenRouter',
-    'Gemini 3.8 Flash',
+    'Google Gemini',
     'AI Translation',
     'Uyghur OCR',
     'Text to Speech',
@@ -48,8 +69,8 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'ئاقىللار مۇنبىرى — ئىزدەن سۈنئىي ئىدراك سۇپىسى',
     description:
-      'OpenRouter ۋە Google Gemini 3.8 Flash بىرلەشتۈرۈلگەن كەسپىي ئۇيغۇرچە ۋە كۆپ تىللىق ئەقلىي ئىقتىدار مۇنبىرى.',
-    url: 'https://uyhur-studio.vercel.app',
+      'OpenRouter ۋە Google Gemini مودېللىرى بىرلەشتۈرۈلگەن كەسپىي ئۇيغۇرچە ۋە كۆپ تىللىق ئەقلىي ئىقتىدار مۇنبىرى.',
+    url: siteUrl,
     siteName: 'ئاقىللار مۇنبىرى',
     locale: 'ug_CN',
     type: 'website',
@@ -59,7 +80,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'ئاقىللار مۇنبىرى — ئىزدەن سۈنئىي ئىدراك سۇپىسى',
     description:
-      'OpenRouter ۋە Google Gemini 3.8 Flash بىرلەشتۈرۈلگەن كەسپىي ئۇيغۇرچە ۋە كۆپ تىللىق ئەقلىي ئىقتىدار مۇنبىرى.',
+      'OpenRouter ۋە Google Gemini مودېللىرى بىرلەشتۈرۈلگەن كەسپىي ئۇيغۇرچە ۋە كۆپ تىللىق ئەقلىي ئىقتىدار مۇنبىرى.',
     images: ['/logo.png'],
   },
   robots: {
@@ -75,6 +96,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ug" dir="rtl" className="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="bg-slate-50 dark:bg-[#030712] studio-grid-bg text-slate-900 dark:text-slate-100 min-h-screen antialiased selection:bg-blue-500/20 selection:text-blue-500 font-uyghur font-ekran flex flex-col relative overflow-x-hidden">
         {/* Ambient Studio Aurora Backdrop */}
         <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">

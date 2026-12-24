@@ -7,7 +7,6 @@ import { en } from '../locales/en';
 import { ar } from '../locales/ar';
 import { tr } from '../locales/tr';
 import { DEFAULT_SELECTED_MODELS } from '../lib/constants';
-import { supabase } from '../lib/supabase';
 import { browserHistory } from '../lib/browser-history';
 import { useAuth } from './AuthContext';
 
@@ -130,22 +129,28 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   useEffect(() => {
-    if (!supabase) return;
     let active = true;
-    void supabase.from('model_configs').select('category,model_id').eq('is_active', true).then(({ data, error }) => {
-      if (!active || error || !data) return;
-      setSelectedModelsState((current) => {
-        const updated = { ...current };
-        for (const row of data) {
-          const category = row.category as FeatureCategory;
-          if (Object.hasOwn(DEFAULT_SELECTED_MODELS, category) && current[category] === DEFAULT_SELECTED_MODELS[category] &&
-              typeof row.model_id === 'string' && row.model_id !== 'google/gemini-3.8-flash') {
-            updated[category] = row.model_id;
+    void fetch('/api/models', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { models?: Partial<Record<FeatureCategory, string>> | null } | null) => {
+        if (!active || !payload?.models) return;
+        setSelectedModelsState((current) => {
+          const updated = { ...current };
+          for (const [key, modelId] of Object.entries(payload.models || {})) {
+            const category = key as FeatureCategory;
+            if (
+              Object.hasOwn(DEFAULT_SELECTED_MODELS, category) &&
+              current[category] === DEFAULT_SELECTED_MODELS[category] &&
+              typeof modelId === 'string' &&
+              modelId !== 'google/gemini-3.8-flash'
+            ) {
+              updated[category] = modelId;
+            }
           }
-        }
-        return updated;
-      });
-    });
+          return updated;
+        });
+      })
+      .catch(() => {});
     return () => { active = false; };
   }, []);
 

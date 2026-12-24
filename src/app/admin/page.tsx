@@ -444,7 +444,7 @@ export default function AdminDashboardPage() {
               {
                 title: 'تەڭشەلگەن قوراللار',
                 value: Object.keys(selectedModels).length.toString(),
-                sub: 'Google Gemini 3.8 Flash + OpenRouter',
+                sub: 'Google Gemini + OpenRouter',
                 icon: Cpu,
                 color: 'from-purple-500 to-indigo-600',
                 targetTab: 'models' as const,
@@ -677,7 +677,7 @@ export default function AdminDashboardPage() {
                             setModelForCategory(cat.key, val.trim());
                           }
                         }}
-                        placeholder="google/gemini-3.8-flash"
+                        placeholder="gemini-direct:gemini-3.5-flash-lite"
                         className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono outline-none focus:ring-2 focus:ring-blue-500"
                       />
                     </div>

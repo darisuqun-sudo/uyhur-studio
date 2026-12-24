@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isRequestAdminAuthenticated } from './admin-auth';
-import { apiRateLimiter, getClientIp } from './rate-limit';
+import { apiRateLimiter, checkDistributedRateLimit, getClientIp } from './rate-limit';
 import { configuredModel, isModelId } from './server-models';
 import type { FeatureCategory } from '@/types';
 
@@ -100,6 +100,19 @@ export function readProviderKeys(body: Record<string, unknown>) {
   return { openRouterApiKey, geminiApiKey };
 }
 
+export async function requireSharedQuota(req: Request, isAdmin: boolean, scope = 'public-ai') {
+  if (isAdmin) return;
+  const parsed = Number(process.env.PUBLIC_AI_HOURLY_LIMIT);
+  const hourlyLimit = Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 30;
+  const check = await checkDistributedRateLimit(`${scope}:${getClientIp(req)}`, hourlyLimit, 3600);
+  if (!check.success) {
+    throw new ApiError(
+      429,
+      'ئورتاق مۇلازىمېتىر ئىشلىتىش چېكىگە يەتتى. بىر سائەتتىن كېيىن قايتا سىناڭ ياكى «تەڭشەك» بېتىدە ئۆز API ئاچقۇچىڭىزنى كىرگۈزۈڭ.',
+    );
+  }
+}
+
 export async function readAIOptions(req: NextRequest, body: Record<string, unknown>, defaultModel = DEFAULT_TEXT_MODEL, category?: FeatureCategory) {
   const model = textField(body.model, 'مودېل', 160, defaultModel);
   if (!isModelId(model)) {
@@ -107,11 +120,12 @@ export async function readAIOptions(req: NextRequest, body: Record<string, unkno
   }
   const keys = readProviderKeys(body);
   // A visitor's own key always takes precedence. Shared server credentials are
-  // opt-in for visitors and limited to the server-selected model.
+  // opt-in for visitors and limited to the server-selected model and hourly quota.
   const isAdmin = isRequestAdminAuthenticated(req);
   const useServerKeys = !keys.openRouterApiKey && !keys.geminiApiKey &&
     (isAdmin || process.env.ALLOW_PUBLIC_AI === 'true');
   if (useServerKeys) {
+    await requireSharedQuota(req, isAdmin);
     const openRouterApiKey = process.env.OPENROUTER_API_KEY?.trim() || '';
     const geminiApiKey = process.env.GEMINI_API_KEY?.trim() || '';
     const serverModel = isAdmin ? model : category ? await configuredModel(category, defaultModel) : defaultModel;

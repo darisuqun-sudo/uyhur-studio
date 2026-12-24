@@ -30,7 +30,7 @@ export const en = {
   activeModel: "Active Model",
   changeModel: "Change Model",
   customModelId: "Custom Model ID",
-  customModelPlaceholder: "e.g. google/gemini-3.8-flash or meta-llama/llama-3.3-70b-instruct",
+  customModelPlaceholder: "e.g. gemini-direct:gemini-3.5-flash-lite or google/gemini-2.5-flash",
   saveSettings: "Save Settings",
   settingsSaved: "Settings saved successfully!",
   apiKeyNotice: "Your API keys are securely stored in your local browser only and never shared with 3rd parties.",

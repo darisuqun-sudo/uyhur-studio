@@ -7,6 +7,7 @@ import {
   apiErrorResponse,
   checkProviderResponse,
   choiceField,
+  DEFAULT_TEXT_MODEL,
   MEDIA_REQUEST_BYTES,
   noProviderKey,
   providerFetch,
@@ -47,6 +48,69 @@ function parseDataUrl(url: unknown): { data: string; mediaType: string } | null 
   return { mediaType: match[1], data: match[2] };
 }
 
+async function requestPollinationsImage(
+  pollinationsModel: 'flux' | 'turbo',
+  enhancedPrompt: string,
+  width: number,
+  height: number,
+  key: string,
+): Promise<{ data: string; mediaType: string }> {
+  const url = new URL(`https://gen.pollinations.ai/image/${encodeURIComponent(enhancedPrompt)}`);
+  url.search = new URLSearchParams({ model: pollinationsModel, width: String(width), height: String(height) }).toString();
+  const response = await providerFetch(url.toString(), { headers: { Authorization: `Bearer ${key}` } }, 55_000);
+  checkProviderResponse(response, 'Pollinations AI');
+  const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  if (!contentType || !['image/png', 'image/jpeg', 'image/webp'].includes(contentType)) {
+    throw new ApiError(502, 'Pollinations ئىناۋەتلىك رەسىم قايتۇرمىدى.');
+  }
+  const arrayBuf = await response.arrayBuffer();
+  if (!arrayBuf.byteLength) {
+    throw new ApiError(502, 'رەسىم مۇلازىمېتىرى بوش نەتىجە قايتۇردى.');
+  }
+  return { data: Buffer.from(arrayBuf).toString('base64'), mediaType: contentType };
+}
+
+async function requestOpenRouterImage(
+  model: string,
+  enhancedPrompt: string,
+  aspectRatio: string,
+  apiKey: string,
+  referenceMedia: { data: string; mimeType: string } | null,
+): Promise<{ data: unknown; mediaType: unknown }> {
+  const contentParts: Record<string, unknown>[] = [{ type: 'text', text: enhancedPrompt }];
+  if (referenceMedia) {
+    contentParts.push({
+      type: 'image_url',
+      image_url: { url: `data:${referenceMedia.mimeType};base64,${referenceMedia.data}` },
+    });
+  }
+  const response = await providerFetch(
+    'https://openrouter.ai/api/v1/chat/completions',
+    {
+      method: 'POST',
+      headers: openRouterHeaders(apiKey),
+      body: JSON.stringify({
+        model,
+        messages: [{ role: 'user', content: contentParts }],
+        modalities: ['image', 'text'],
+        image_config: { aspect_ratio: aspectRatio },
+      }),
+    },
+    55_000,
+  );
+  checkProviderResponse(response, 'OpenRouter');
+  const result = await response.json();
+  const imageUrl = result.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+  const parsed = parseDataUrl(imageUrl);
+  if (parsed) {
+    return { data: parsed.data, mediaType: parsed.mediaType };
+  }
+  return {
+    data: result.data?.[0]?.b64_json,
+    mediaType: result.data?.[0]?.media_type || 'image/png',
+  };
+}
+
 export async function POST(req: NextRequest) {
   try {
     requireRateLimit(req, 'image', 10);
@@ -75,7 +139,7 @@ export async function POST(req: NextRequest) {
 
     if (enhancePrompt && (options.geminiApiKey || options.openRouterApiKey)) {
       try {
-        const textModel = options.geminiApiKey ? 'gemini-direct:gemini-3.5-flash-lite' : 'google/gemini-3.8-flash';
+        const textModel = options.geminiApiKey ? 'gemini-direct:gemini-3.5-flash-lite' : DEFAULT_TEXT_MODEL;
         const refined = await callAIModel({
           model: textModel,
           openRouterApiKey: options.openRouterApiKey,
@@ -104,8 +168,8 @@ export async function POST(req: NextRequest) {
 
     let data: unknown;
     let mediaType: unknown;
-    let actualModel: string;
-    let provider: string;
+    let actualModel = model;
+    let provider = 'gemini';
 
     if (model.startsWith('pollinations:')) {
       if (referenceMedia) {
@@ -114,30 +178,44 @@ export async function POST(req: NextRequest) {
           'Pollinations مودېلى پايدىلىنىش رەسىمى بىلەن تەھرىرلەشنى قوللىمايدۇ. باشقا مودېل تاللاڭ ياكى رەسىمنى ئېلىۋېتىڭ.',
         );
       }
-      const pollinationsModel = model.slice('pollinations:'.length) === 'turbo' ? 'turbo' : 'flux';
-      actualModel = `pollinations:${pollinationsModel}`;
-      provider = 'pollinations';
+      const primaryPollinations = model.slice('pollinations:'.length) === 'turbo' ? 'turbo' : 'flux';
       const dims = POLLINATIONS_DIMENSIONS[aspectRatio] || POLLINATIONS_DIMENSIONS['1:1'];
       const width = imageSize === '2K' ? dims.w2 : dims.w1;
       const height = imageSize === '2K' ? dims.h2 : dims.h1;
       const key = process.env.POLLINATIONS_API_KEY?.trim();
-      if (!key || (!options.isAdmin && process.env.ALLOW_PUBLIC_AI !== 'true')) {
-        throw new ApiError(503, 'Pollinations مۇلازىمىتىنى باشقۇرغۇچى تەڭشىشى كېرەك. باشقا رەسىم مودېلىنى تاللاڭ.');
+      const candidates: Array<'flux' | 'turbo'> = primaryPollinations === 'flux' ? ['flux', 'turbo'] : ['turbo'];
+
+      let lastError: unknown = null;
+      if (key && (options.isAdmin || process.env.ALLOW_PUBLIC_AI === 'true')) {
+        for (const candidate of candidates) {
+          try {
+            const generated = await requestPollinationsImage(candidate, enhancedPrompt, width, height, key);
+            data = generated.data;
+            mediaType = generated.mediaType;
+            actualModel = `pollinations:${candidate}`;
+            provider = 'pollinations';
+            break;
+          } catch (err) {
+            lastError = err;
+            const status = err instanceof ApiError ? err.status : 0;
+            if (![429, 502, 503, 504].includes(status)) throw err;
+          }
+        }
       }
-      const url = new URL(`https://gen.pollinations.ai/image/${encodeURIComponent(enhancedPrompt)}`);
-      url.search = new URLSearchParams({ model: pollinationsModel, width: String(width), height: String(height) }).toString();
-      const response = await providerFetch(url.toString(), { headers: { Authorization: `Bearer ${key}` } }, 55_000);
-      checkProviderResponse(response, 'Pollinations AI');
-      const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
-      if (!contentType || !['image/png', 'image/jpeg', 'image/webp'].includes(contentType)) {
-        throw new ApiError(502, 'Pollinations ئىناۋەتلىك رەسىم قايتۇرمىدى.');
+
+      if (!data) {
+        if (options.openRouterApiKey) {
+          actualModel = 'google/gemini-3.1-flash-image';
+          provider = 'openrouter';
+          const fallback = await requestOpenRouterImage(actualModel, enhancedPrompt, aspectRatio, options.openRouterApiKey, null);
+          data = fallback.data;
+          mediaType = fallback.mediaType;
+        } else if (lastError instanceof ApiError) {
+          throw lastError;
+        } else {
+          throw new ApiError(503, 'Pollinations مۇلازىمىتىنى باشقۇرغۇچى تەڭشىشى كېرەك. باشقا رەسىم مودېلىنى تاللاڭ.');
+        }
       }
-      const arrayBuf = await response.arrayBuffer();
-      if (!arrayBuf.byteLength) {
-        throw new ApiError(502, 'رەسىم مۇلازىمېتىرى بوش نەتىجە قايتۇردى.');
-      }
-      data = Buffer.from(arrayBuf).toString('base64');
-      mediaType = contentType;
     } else if (model.startsWith('gemini-direct:') || (!options.openRouterApiKey && options.geminiApiKey)) {
       if (!options.geminiApiKey) noProviderKey('Gemini');
       actualModel = model.startsWith('gemini-direct:')
@@ -176,40 +254,9 @@ export async function POST(req: NextRequest) {
       if (!options.openRouterApiKey) noProviderKey();
       actualModel = model;
       provider = 'openrouter';
-
-      const contentParts: Record<string, unknown>[] = [{ type: 'text', text: enhancedPrompt }];
-      if (referenceMedia) {
-        contentParts.push({
-          type: 'image_url',
-          image_url: { url: `data:${referenceMedia.mimeType};base64,${referenceMedia.data}` },
-        });
-      }
-
-      const response = await providerFetch(
-        'https://openrouter.ai/api/v1/chat/completions',
-        {
-          method: 'POST',
-          headers: openRouterHeaders(options.openRouterApiKey),
-          body: JSON.stringify({
-            model,
-            messages: [{ role: 'user', content: contentParts }],
-            modalities: ['image', 'text'],
-            image_config: { aspect_ratio: aspectRatio },
-          }),
-        },
-        55_000,
-      );
-      checkProviderResponse(response, 'OpenRouter');
-      const result = await response.json();
-      const imageUrl = result.choices?.[0]?.message?.images?.[0]?.image_url?.url;
-      const parsed = parseDataUrl(imageUrl);
-      if (parsed) {
-        data = parsed.data;
-        mediaType = parsed.mediaType;
-      } else {
-        data = result.data?.[0]?.b64_json;
-        mediaType = result.data?.[0]?.media_type || 'image/png';
-      }
+      const generated = await requestOpenRouterImage(model, enhancedPrompt, aspectRatio, options.openRouterApiKey, referenceMedia);
+      data = generated.data;
+      mediaType = generated.mediaType;
     }
 
     if (

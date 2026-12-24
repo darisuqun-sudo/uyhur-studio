@@ -17,12 +17,22 @@ import {
   Image as ImageIcon,
   Copy,
   Check,
+  Trash2,
+  BookmarkPlus,
 } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
 import { IMAGE_ACCEPT, MAX_UPLOAD_BYTES } from '../lib/media-limits';
 import { extractPosterHighlights, extractStudioCopy, type StudioCopy } from '../lib/studio-copy';
-import { studioDraftRequest } from '../lib/studio-draft';
+import {
+  deleteNamedStudioDraft,
+  listStudioDrafts,
+  loadNamedStudioDraft,
+  saveNamedStudioDraft,
+  studioDraftRequest,
+  type StudioDraftMeta,
+} from '../lib/studio-draft';
 import { enhanceStudioPhoto, MAX_STUDIO_PHOTO_BYTES, type PhotoVariant } from '../lib/studio-photo';
+import { studioLocales } from '../locales/studio';
 
 const DEFAULT_LOGO_PATH = '';
 const DEFAULT_BRAND_NAME = '';
@@ -80,10 +90,10 @@ const THEME_PALETTES: Record<
   },
 };
 
-const RATIO_DIMENSIONS: Record<StudioRatio, { w: number; h: number; label: string }> = {
-  '1:1': { w: 1080, h: 1080, label: '1:1 (دۇكان / Instagram)' },
-  '4:5': { w: 1080, h: 1350, label: '4:5 (پلاكات / Telegram)' },
-  '9:16': { w: 1080, h: 1920, label: '9:16 (TikTok / Story)' },
+const RATIO_DIMENSIONS: Record<StudioRatio, { w: number; h: number }> = {
+  '1:1': { w: 1080, h: 1080 },
+  '4:5': { w: 1080, h: 1350 },
+  '9:16': { w: 1080, h: 1920 },
 };
 const PHOTO_POSTER_SIZE = { w: 1920, h: 1080 };
 
@@ -720,7 +730,9 @@ function drawPhotoPoster(
 }
 
 export function MedicineBrandStudio() {
-  const { openRouterApiKey, geminiApiKey, selectedModels } = useSettings();
+  const { openRouterApiKey, geminiApiKey, selectedModels, language } = useSettings();
+  const s = studioLocales[language];
+  const isRtl = language === 'ug' || language === 'ar';
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const productPhotoInputRef = useRef<HTMLInputElement>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -771,6 +783,8 @@ export function MedicineBrandStudio() {
   const [pendingCopy, setPendingCopy] = useState<StudioCopy | null>(null);
   const [draftBusy, setDraftBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [savedTemplates, setSavedTemplates] = useState<StudioDraftMeta[]>([]);
+  const [templateName, setTemplateName] = useState('');
 
   // Status
   const [extracting, setExtracting] = useState(false);
@@ -800,6 +814,47 @@ export function MedicineBrandStudio() {
     exportScale, exportFormat, posterPhotoSrc, productPhotoEnhanced, labelDescription, closeUpJar,
   };
 
+  useEffect(() => {
+    void listStudioDrafts().then(setSavedTemplates).catch(() => {});
+  }, []);
+
+  const applyDraftSnapshot = async (saved: typeof draft) => {
+    setBrandName(saved.brandName);
+    setPhone(saved.phone);
+    setLogoSrc(saved.logoSrc);
+    setStudioMode(saved.studioMode);
+    setContainerType(saved.containerType);
+    setPosterBgType(saved.posterBgType);
+    setLabelTheme(saved.labelTheme);
+    setRatio(saved.ratio);
+    setShowOrnaments(saved.showOrnaments);
+    setCurvedTitle(saved.curvedTitle);
+    setShowPhone(saved.showPhone);
+    setProductPhotoSrc(saved.productPhotoSrc);
+    setProductPhotoEnhanced(saved.productPhotoEnhanced ?? false);
+    setPosterPhotoSrc(saved.posterPhotoSrc ?? null);
+    setPhotoVariants([]);
+    setEnhancementFileName('');
+    setAiBgSrc(saved.aiBgSrc);
+    setStampOnPhoto(saved.stampOnPhoto);
+    setLabelYPercent(saved.labelYPercent);
+    setLabelScalePercent(saved.labelScalePercent);
+    setCloseUpJar(saved.closeUpJar ?? false);
+    setRawDescription(saved.rawDescription);
+    setProductName(saved.productName);
+    setSubtitle(saved.subtitle);
+    setLabelDescription(saved.labelDescription);
+    setHighlightsText(saved.highlightsText);
+    setUsageNote(saved.usageNote);
+    setBadgeText(saved.badgeText);
+    setExportScale(saved.exportScale);
+    setExportFormat(saved.exportFormat);
+    setPendingCopy(null);
+    if (saved.productPhotoSrc && !saved.productPhotoEnhanced) {
+      await enhanceJarPhoto(saved.productPhotoSrc, false);
+    }
+  };
+
   const handleDraft = async (action: 'save' | 'load') => {
     setDraftBusy(true);
     setError(null);
@@ -807,51 +862,68 @@ export function MedicineBrandStudio() {
     try {
       if (action === 'save') {
         await studioDraftRequest('readwrite', (store) => store.put(draft, 'current'));
-        setNotice('لايىھە بۇ تور كۆرگۈچتە ساقلاندى.');
+        setNotice(s.draftSavedNotice);
         return;
       }
       const saved = await studioDraftRequest<typeof draft | undefined>('readonly', (store) => store.get('current'));
       if (!saved) {
-        setNotice('بۇ تور كۆرگۈچتە ساقلانغان لايىھە يوق.');
+        setNotice(s.noDraftNotice);
         return;
       }
-      setBrandName(saved.brandName);
-      setPhone(saved.phone);
-      setLogoSrc(saved.logoSrc);
-      setStudioMode(saved.studioMode);
-      setContainerType(saved.containerType);
-      setPosterBgType(saved.posterBgType);
-      setLabelTheme(saved.labelTheme);
-      setRatio(saved.ratio);
-      setShowOrnaments(saved.showOrnaments);
-      setCurvedTitle(saved.curvedTitle);
-      setShowPhone(saved.showPhone);
-      setProductPhotoSrc(saved.productPhotoSrc);
-      setProductPhotoEnhanced(saved.productPhotoEnhanced ?? false);
-      setPosterPhotoSrc(saved.posterPhotoSrc ?? null);
-      setPhotoVariants([]);
-      setEnhancementFileName('');
-      setAiBgSrc(saved.aiBgSrc);
-      setStampOnPhoto(saved.stampOnPhoto);
-      setLabelYPercent(saved.labelYPercent);
-      setLabelScalePercent(saved.labelScalePercent);
-      setCloseUpJar(saved.closeUpJar ?? false);
-      setRawDescription(saved.rawDescription);
-      setProductName(saved.productName);
-      setSubtitle(saved.subtitle);
-      setLabelDescription(saved.labelDescription);
-      setHighlightsText(saved.highlightsText);
-      setUsageNote(saved.usageNote);
-      setBadgeText(saved.badgeText);
-      setExportScale(saved.exportScale);
-      setExportFormat(saved.exportFormat);
-      setPendingCopy(null);
-      setNotice('ساقلانغان لايىھە ئېچىلدى.');
-      if (saved.productPhotoSrc && !saved.productPhotoEnhanced) {
-        await enhanceJarPhoto(saved.productPhotoSrc, false);
-      }
+      await applyDraftSnapshot(saved);
+      setNotice(s.draftLoadedNotice);
     } catch {
-      setError('تور كۆرگۈچتىكى لايىھەنى ساقلاش ياكى ئېچىش مەغلۇپ بولدى.');
+      setError(s.draftError);
+    } finally {
+      setDraftBusy(false);
+    }
+  };
+
+  const handleSaveTemplate = async () => {
+    setDraftBusy(true);
+    setError(null);
+    setNotice('');
+    try {
+      const label = templateName.trim() || productName.trim() || brandName.trim() || new Date().toLocaleTimeString();
+      const updated = await saveNamedStudioDraft(label, draft);
+      setSavedTemplates(updated);
+      setTemplateName('');
+      setNotice(s.templateSavedNotice);
+    } catch {
+      setError(s.draftError);
+    } finally {
+      setDraftBusy(false);
+    }
+  };
+
+  const handleLoadTemplate = async (id: string) => {
+    setDraftBusy(true);
+    setError(null);
+    setNotice('');
+    try {
+      const saved = await loadNamedStudioDraft<typeof draft>(id);
+      if (!saved) {
+        setNotice(s.noDraftNotice);
+        return;
+      }
+      await applyDraftSnapshot(saved);
+      setNotice(s.draftLoadedNotice);
+    } catch {
+      setError(s.draftError);
+    } finally {
+      setDraftBusy(false);
+    }
+  };
+
+  const handleDeleteTemplate = async (id: string) => {
+    setDraftBusy(true);
+    setError(null);
+    try {
+      const updated = await deleteNamedStudioDraft(id);
+      setSavedTemplates(updated);
+      setNotice(s.templateDeletedNotice);
+    } catch {
+      setError(s.draftError);
     } finally {
       setDraftBusy(false);
     }
@@ -876,7 +948,7 @@ export function MedicineBrandStudio() {
       setBrandSavedNote(true);
       setTimeout(() => setBrandSavedNote(false), 2000);
     } catch {
-      setError('ماركا ئارخىپىنى ساقلاش مەغلۇپ بولدى (رەسىم چوڭ بولۇپ كەتكەن بولۇشى مۇمكىن).');
+      setError(s.brandSaveError);
     }
   };
 
@@ -898,15 +970,15 @@ export function MedicineBrandStudio() {
     e.currentTarget.value = '';
     if (!file) return;
     if (!IMAGE_ACCEPT.split(',').includes(file.type)) {
-      setError('پەقەت JPG، PNG ياكى WEBP رەسىم يۈكلەڭ.');
+      setError(s.invalidImageType);
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      setError('رەسىم ئەڭ كۆپ 3 MB بولۇشى كېرەك.');
+      setError(s.imageTooLarge3mb);
       return;
     }
     const reader = new FileReader();
-    reader.onerror = () => setError('رەسىمنى ئوقۇش مەغلۇپ بولدى.');
+    reader.onerror = () => setError(s.imageReadError);
     reader.onload = async () => {
       if (typeof reader.result === 'string') {
         try {
@@ -914,7 +986,7 @@ export function MedicineBrandStudio() {
           onLoad(reader.result);
           setError(null);
         } catch {
-          setError('بۇ رەسىم ھۆججىتىنى ئاچقىلى بولمىدى.');
+          setError(s.imageOpenError);
         }
       }
     };
@@ -936,10 +1008,10 @@ export function MedicineBrandStudio() {
         setProductPhotoSrc(natural.src);
         setProductPhotoEnhanced(true);
         if (selectJar) setContainerType('custom-photo');
-        setNotice('قۇتا سۈرىتى ياخشىلاندى.');
+        setNotice(s.jarEnhanceNotice);
       }
     } catch {
-      if (!controller.signal.aborted) setError('قۇتا سۈرىتىنى ياخشىلىغىلى بولمىدى. رەسىمنى قايتا يۈكلەڭ.');
+      if (!controller.signal.aborted) setError(s.jarEnhanceError);
     } finally {
       if (!controller.signal.aborted) setEnhancingPhoto(false);
     }
@@ -950,11 +1022,11 @@ export function MedicineBrandStudio() {
     event.currentTarget.value = '';
     if (!file) return;
     if (!IMAGE_ACCEPT.split(',').includes(file.type)) {
-      setError('تېلېفون سۈرىتىنى JPG، PNG ياكى WEBP ھالەتتە يۈكلەڭ.');
+      setError(s.invalidPhoneImageType);
       return;
     }
     if (file.size > MAX_STUDIO_PHOTO_BYTES) {
-      setError('تېلېفون سۈرىتى 25 MB دىن ئېشىپ كەتمەسلىكى كېرەك.');
+      setError(s.imageTooLarge25mb);
       return;
     }
     if (target === 'jar') {
@@ -973,7 +1045,7 @@ export function MedicineBrandStudio() {
       const variants = await enhanceStudioPhoto(file, controller.signal);
       if (!controller.signal.aborted) setPhotoVariants(variants);
     } catch {
-      if (!controller.signal.aborted) setError('رەسىمنى يۇقىرى سۈپەتكە كەلتۈرگىلى بولمىدى. ھۆججەتنى تەكشۈرۈپ قايتا سىناڭ.');
+      if (!controller.signal.aborted) setError(s.photoEnhanceError);
     } finally {
       if (!controller.signal.aborted) setEnhancingPhoto(false);
     }
@@ -1037,11 +1109,11 @@ export function MedicineBrandStudio() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'مەزمۇن سۈزۈش مەغلۇپ بولدى.');
-      if (data.source === 'local') setNotice('AI نى ئىشلەتكىلى بولمىدى. ئاددىي سۈزۈش نەتىجىسى تەييار.');
+      if (!res.ok) throw new Error(data.error || s.extractFailError);
+      if (data.source === 'local') setNotice(s.extractLocalFallbackNotice);
       setPendingCopy(data);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'مەزمۇن سۈزۈشتە خاتالىق كۆرۈلدى.');
+      setError(err instanceof Error ? err.message : s.extractErrorGeneric);
     } finally {
       setExtracting(false);
     }
@@ -1068,12 +1140,12 @@ export function MedicineBrandStudio() {
         signal: AbortSignal.timeout(65_000),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'ئارقا كۆرۈنۈش ياساش مەغلۇپ بولدى.');
+      if (!res.ok) throw new Error(data.error || s.aiBgError);
       await loadImage(data.imageUrl);
       setAiBgSrc(data.imageUrl);
       setPosterBgType('ai-bg');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'AI ئارقا كۆرۈنۈشى ياسالمىدى.');
+      setError(err instanceof Error ? err.message : s.aiBgGenericError);
     } finally {
       setGeneratingBg(false);
     }
@@ -1634,10 +1706,10 @@ export function MedicineBrandStudio() {
     void renderCanvas(() => cancelled).then((didRender) => {
       if (didRender && !cancelled) setRendered({ draw: renderCanvas, tick: renderTick });
     }).catch(() => {
-      if (!cancelled) setError('رەسىملەرنى تەكشۈرۈپ قايتا يۈكلەڭ، لايىھەنى سىزغىلى بولمىدى.');
+      if (!cancelled) setError(s.renderError);
     });
     return () => { cancelled = true; };
-  }, [renderCanvas, renderTick]);
+  }, [renderCanvas, renderTick, s.renderError]);
 
   const previewReady = rendered?.draw === renderCanvas && rendered.tick === renderTick;
   const handleDownload = async () => {
@@ -1661,30 +1733,88 @@ export function MedicineBrandStudio() {
 
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch {
-      setError('رەسىمنى چۈشۈرۈش مەغلۇپ بولدى.');
+      setError(s.exportError);
     } finally {
       setExporting(false);
     }
   };
 
   return (
-    <div dir="rtl" className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       {/* Left / Right Controls */}
       <div className="lg:col-span-5 space-y-5 studio-card p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Stamp className="w-5 h-5 text-emerald-600" />
-              <span>مەھسۇلات ماركىسى ۋە ئىلان ستۇدىيەسى</span>
+              <span>{s.title}</span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              قۇتا كۆرۈنۈشى، تەكشى چاپلاق ۋە تەشۋىقات پلاكاتى
+              {s.subtitle}
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2 text-xs">
-          <button type="button" disabled={draftBusy || extracting || generatingBg || enhancingPhoto} onClick={() => void handleDraft('save')} className="rounded-xl bg-emerald-600 px-3 py-2 font-bold text-white disabled:opacity-50">لايىھەنى ساقلاش</button>
-          <button type="button" disabled={draftBusy || extracting || generatingBg || enhancingPhoto} onClick={() => void handleDraft('load')} className="rounded-xl border border-slate-300 px-3 py-2 dark:border-slate-700 disabled:opacity-50">ساقلانغان لايىھەنى ئېچىش</button>
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button type="button" disabled={draftBusy || extracting || generatingBg || enhancingPhoto} onClick={() => void handleDraft('save')} className="rounded-xl bg-emerald-600 px-3 py-2 font-bold text-white disabled:opacity-50">{s.saveDraft}</button>
+            <button type="button" disabled={draftBusy || extracting || generatingBg || enhancingPhoto} onClick={() => void handleDraft('load')} className="rounded-xl border border-slate-300 px-3 py-2 dark:border-slate-700 disabled:opacity-50">{s.loadDraft}</button>
+          </div>
+
+          <div className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 space-y-2">
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                maxLength={60}
+                value={templateName}
+                onChange={(e) => setTemplateName(e.target.value)}
+                placeholder={s.templatePlaceholder}
+                className="flex-1 min-w-0 px-3 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <button
+                type="button"
+                disabled={draftBusy || extracting || generatingBg || enhancingPhoto}
+                onClick={() => void handleSaveTemplate()}
+                className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
+              >
+                <BookmarkPlus className="w-3.5 h-3.5" />
+                <span>{s.saveTemplateBtn}</span>
+              </button>
+            </div>
+            {savedTemplates.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {s.savedTemplatesLabel} ({savedTemplates.length})
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {savedTemplates.map((tpl) => (
+                    <div
+                      key={tpl.id}
+                      className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        disabled={draftBusy}
+                        onClick={() => void handleLoadTemplate(tpl.id)}
+                        className="px-2.5 py-1 font-semibold text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition truncate max-w-[150px]"
+                      >
+                        {tpl.name}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={draftBusy}
+                        onClick={() => void handleDeleteTemplate(tpl.id)}
+                        title={s.deleteTemplateTitle}
+                        aria-label={`${s.deleteTemplateTitle}: ${tpl.name}`}
+                        className="px-1.5 py-1 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 transition"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
         {notice && <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{notice}</p>}
 
@@ -1696,7 +1826,7 @@ export function MedicineBrandStudio() {
             setHighlightsText(extractPosterHighlights(rawDescription, productName || extractStudioCopy(rawDescription).productName).join('\n'));
           }} className={`flex items-center justify-center gap-2 rounded-xl px-2 py-2.5 text-xs font-bold ${studioMode === 'photo-poster' ? 'bg-emerald-600 text-white shadow-sm' : 'text-emerald-700 dark:text-emerald-300'}`}>
             <Sparkles className="h-4 w-4 shrink-0" />
-            رەسىمدىن كەسپىي ئېلان
+            {s.modePhotoPoster}
           </button>
           <button
             type="button"
@@ -1709,7 +1839,7 @@ export function MedicineBrandStudio() {
             }`}
           >
             <Stamp className="w-3.5 h-3.5" />
-            <span>قۇتا يۈزىگە ماركا چاپلاش</span>
+            <span>{s.modeLabel}</span>
           </button>
           <button
             type="button"
@@ -1722,30 +1852,30 @@ export function MedicineBrandStudio() {
             }`}
           >
             <LayoutTemplate className="w-3.5 h-3.5" />
-            <span>مەھسۇلات تەشۋىقات ئىلانى</span>
+            <span>{s.modePoster}</span>
           </button>
           <button type="button" aria-pressed={studioMode === 'flat-label'} onClick={() => setStudioMode('flat-label')}
             className={`rounded-xl px-2 py-2.5 text-xs font-bold ${studioMode === 'flat-label' ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300'}`}>
-            تەكشى چاپلاق
+            {s.modeFlatLabel}
           </button>
         </div>
 
         {studioMode === 'photo-poster' && (
-          <section aria-label="تېلېفون رەسىمىنى ياخشىلاش" className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-900 dark:bg-emerald-950/25">
+          <section aria-label={s.photoEnhanceSectionLabel} className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-900 dark:bg-emerald-950/25">
             <input ref={enhancementInputRef} type="file" accept={IMAGE_ACCEPT} onChange={(e) => void handleEnhancePhoto(e, 'poster')} className="hidden" />
             <button type="button" onClick={() => enhancementInputRef.current?.click()}
               className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-emerald-500 px-3 py-3 text-xs font-bold text-emerald-800 dark:text-emerald-200">
               <Upload className="h-4 w-4 shrink-0" />
-              {photoVariants.length || posterPhotoSrc ? 'باشقا تېلېفون رەسىمى يۈكلەش' : 'تېلېفوندا تارتقان رەسىمنى يۈكلەش'}
+              {photoVariants.length || posterPhotoSrc ? s.uploadAnotherPhonePhoto : s.uploadPhonePhoto}
             </button>
             {enhancementFileName && <p dir="auto" className="truncate text-xs text-slate-600 dark:text-slate-300">{enhancementFileName}</p>}
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              JPG، PNG، WEBP · 25 MB غىچە · رەسىم مۇشۇ ئۈسكۈنىدە ياخشىلىنىدۇ.
+              {s.photoLimitsHint}
             </p>
-            {enhancingPhoto && <p role="status" className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">ئۈچ خىل نۇسخا تەييارلىنىۋاتىدۇ…</p>}
+            {enhancingPhoto && <p role="status" className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">{s.enhancingVariantsStatus}</p>}
             {photoVariants.length > 0 && (
               <div className="space-y-2">
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-200">ئېلانغا ئىشلىتىدىغان رەسىمنى تاللاڭ</p>
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-200">{s.chooseEnhancedPhotoLabel}</p>
                 <div className="grid grid-cols-3 gap-2">
                   {photoVariants.map((variant) => {
                     const selected = variant.src === posterPhotoSrc;
@@ -1763,7 +1893,7 @@ export function MedicineBrandStudio() {
                 </div>
               </div>
             )}
-            {posterPhotoSrc && <p role="status" className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">تاللانغان رەسىم ئېلانغا ئورۇنلاشتۇرۇلدى.</p>}
+            {posterPhotoSrc && <p role="status" className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">{s.enhancedPhotoPlacedStatus}</p>}
           </section>
         )}
 
@@ -1771,7 +1901,7 @@ export function MedicineBrandStudio() {
         <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/60 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-emerald-900 dark:text-emerald-300">
-              مۇقىم ماركا ئارخىپى (لوگو ۋە نام)
+              {s.brandProfileTitle}
             </span>
             <div className="flex items-center gap-1.5">
               {logoSrc && (
@@ -1779,10 +1909,10 @@ export function MedicineBrandStudio() {
                   type="button"
                   onClick={clearBrandLogo}
                   className="text-[11px] px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 flex items-center gap-1"
-                  title="لوگونى ئۆچۈرۈش"
+                  title={s.clearLogoTitle}
                 >
                   <RotateCcw className="w-3 h-3" />
-                  <span>لوگونى ئۆچۈرۈش</span>
+                  <span>{s.clearLogoText}</span>
                 </button>
               )}
               <button
@@ -1791,7 +1921,7 @@ export function MedicineBrandStudio() {
                 className="text-[11px] px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1"
               >
                 <BookmarkCheck className="w-3 h-3" />
-                <span>{brandSavedNote ? 'ساقلاندى ✓' : 'مۇقىم ساقلاش'}</span>
+                <span>{brandSavedNote ? s.savedCheck : s.savePermanent}</span>
               </button>
             </div>
           </div>
@@ -1799,7 +1929,7 @@ export function MedicineBrandStudio() {
           <div className="flex items-center gap-3">
             <div className="relative w-14 h-14 rounded-full overflow-hidden border-2 border-amber-500/80 bg-white dark:bg-slate-900 flex items-center justify-center flex-shrink-0">
               {logoSrc ? (
-                <Image unoptimized src={logoSrc} alt="ماركا لوگوسى" width={56} height={56} className="w-full h-full object-cover" />
+                <Image unoptimized src={logoSrc} alt={s.brandProfileTitle} width={56} height={56} className="w-full h-full object-cover" />
               ) : (
                 <ImageIcon className="w-6 h-6 text-slate-400" />
               )}
@@ -1809,7 +1939,7 @@ export function MedicineBrandStudio() {
                 type="text"
                 value={brandName}
                 onChange={(e) => setBrandName(e.target.value)}
-                placeholder="ماركا ياكى دۇكان نامى (ئىختىيارىي)"
+                placeholder={s.brandNamePlaceholder}
                 className="w-full px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500"
               />
               <div className="flex items-center gap-2">
@@ -1825,7 +1955,7 @@ export function MedicineBrandStudio() {
                   onClick={() => logoInputRef.current?.click()}
                   className="text-[11px] px-2.5 py-1 rounded-lg border border-dashed border-emerald-400 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/50 transition"
                 >
-                  {logoSrc ? 'باشقا لوگو ئالماشتۇرۇش' : 'لوگو يۈكلەش'}
+                  {logoSrc ? s.changeLogo : s.uploadLogo}
                 </button>
                 <label className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
                   <input
@@ -1834,7 +1964,7 @@ export function MedicineBrandStudio() {
                     onChange={(e) => setShowPhone(e.target.checked)}
                     className="accent-emerald-600"
                   />
-                  <span>ئالاقە ئادرېسىنى كۆرسىتىش</span>
+                  <span>{s.showContactLabel}</span>
                 </label>
               </div>
             </div>
@@ -1848,8 +1978,8 @@ export function MedicineBrandStudio() {
                 dir="ltr"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                aria-label="ئالاقە ئادرېسى"
-                placeholder="تېلېفون ياكى @ئالاقە_ئادرېسى"
+                aria-label={s.contactAriaLabel}
+                placeholder={s.contactPlaceholder}
                 className="w-full px-3 py-1.5 text-xs font-mono rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
@@ -1860,7 +1990,7 @@ export function MedicineBrandStudio() {
         <div className="space-y-3 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
           <div className="flex items-center justify-between gap-2">
             <label htmlFor="studio-source" className="text-xs font-bold text-slate-800 dark:text-slate-200">
-              مەھسۇلات چۈشەندۈرۈشى
+              {s.productDescLabel}
             </label>
             <button
               type="button"
@@ -1868,7 +1998,7 @@ export function MedicineBrandStudio() {
               onClick={() => setSourceDescription(SAMPLE_RAW_COPY)}
               className="text-[11px] text-emerald-600 dark:text-emerald-400 hover:underline"
             >
-              ئۈلگە مەزمۇن
+              {s.sampleCopyBtn}
             </button>
           </div>
           <textarea
@@ -1878,13 +2008,13 @@ export function MedicineBrandStudio() {
             disabled={extracting}
             value={rawDescription}
             onChange={(e) => setSourceDescription(e.target.value)}
-            placeholder="بىرىنچى قۇرغا مەھسۇلات نامىنى، كېيىنكى قۇرلارغا تەپسىلاتلارنى يېزىڭ."
+            placeholder={s.rawDescPlaceholder}
             className="w-full p-3 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 leading-relaxed resize-none"
           />
           <div className="flex flex-wrap gap-2">
           <button type="button" disabled={extracting || !rawDescription.trim()} onClick={() => void handleExtractCopy(false)}
             className="flex-1 rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white disabled:opacity-50">
-            بۇ ئۈسكۈنىدە سۈزۈش
+            {s.extractLocalBtn}
           </button>
           <button
             type="button"
@@ -1895,17 +2025,17 @@ export function MedicineBrandStudio() {
             {extracting ? (
               <>
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                <span>AI مەزمۇن سۈزۈۋاتىدۇ...</span>
+                <span>{s.extractAiBusy}</span>
               </>
             ) : (
               <>
                 <Wand2 className="w-3.5 h-3.5" />
-                <span>AI بىلەن سۈزۈش</span>
+                <span>{s.extractAiBtn}</span>
               </>
             )}
           </button>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400">AI نى تاللىسىڭىز، چۈشەندۈرۈش AI مۇلازىمىتىگە يوللىنىدۇ.</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400">{s.extractAiPrivacyHint}</p>
           {pendingCopy && (
             <div className="space-y-2 rounded-xl border border-emerald-600/40 p-3 text-xs">
               <p className="font-bold">{pendingCopy.productName}</p>
@@ -1913,8 +2043,8 @@ export function MedicineBrandStudio() {
               {pendingCopy.highlights.length > 0 && <ul className="list-inside list-disc">{pendingCopy.highlights.map((item, i) => <li key={i}>{item}</li>)}</ul>}
               {pendingCopy.usageNote && <p>{pendingCopy.usageNote}</p>}
               <div className="flex flex-wrap gap-3">
-                <button type="button" className="font-bold text-emerald-700 dark:text-emerald-300" onClick={() => applyCopy(pendingCopy)}>لايىھەگە ئىشلىتىش</button>
-                <button type="button" onClick={() => setPendingCopy(null)}>بىكار قىلىش</button>
+                <button type="button" className="font-bold text-emerald-700 dark:text-emerald-300" onClick={() => applyCopy(pendingCopy)}>{s.applyCopyBtn}</button>
+                <button type="button" onClick={() => setPendingCopy(null)}>{s.cancelBtn}</button>
               </div>
             </div>
           )}
@@ -1925,7 +2055,7 @@ export function MedicineBrandStudio() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div className="sm:col-span-2">
               <label htmlFor="studio-product-name" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                مەھسۇلات ئىسمى
+                {s.productNameLabel}
               </label>
               <input
                 id="studio-product-name"
@@ -1938,14 +2068,14 @@ export function MedicineBrandStudio() {
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                تامغا بەلگىسى
+                {s.badgeLabel}
               </label>
               <input
                 type="text"
                 value={badgeText}
                 maxLength={24}
                 onChange={(e) => setBadgeText(e.target.value)}
-                placeholder="يېڭى"
+                placeholder={s.badgePlaceholder}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
@@ -1954,7 +2084,7 @@ export function MedicineBrandStudio() {
           {labelMode ? (
             <div>
               <label htmlFor="studio-label-description" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                ماركىنىڭ سول تەرىپىدىكى چۈشەندۈرۈش (3 قۇرغىچە)
+                {s.labelLeftDescLabel}
               </label>
               <textarea id="studio-label-description" rows={3} maxLength={160} value={labelCopy}
                 onChange={(e) => setLabelDescription(e.target.value)}
@@ -1964,7 +2094,7 @@ export function MedicineBrandStudio() {
           ) : (
             <div>
               <label htmlFor="studio-subtitle" className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                قىسقا چۈشەندۈرۈش
+                {s.shortSubtitleLabel}
               </label>
               <input id="studio-subtitle" type="text" value={subtitle} maxLength={90}
                 onChange={(e) => setSubtitle(e.target.value)}
@@ -1977,7 +2107,7 @@ export function MedicineBrandStudio() {
             <>
               <div>
                 <label htmlFor="studio-highlights" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  مەھسۇلات تەپسىلاتى (ئەڭ كۆپ تۆت قۇر)
+                  {s.highlightsLabel}
                 </label>
                 <textarea
                   id="studio-highlights"
@@ -1990,7 +2120,7 @@ export function MedicineBrandStudio() {
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  ئىشلىتىش ۋە ساغلاملىق ئەسكەرتمىسى
+                  {s.usageNoteLabel}
                 </label>
                 <textarea
                   rows={2}
@@ -2009,7 +2139,7 @@ export function MedicineBrandStudio() {
           {(studioMode === 'label' || studioMode === 'poster') && <>
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-              {studioMode === 'label' ? 'قۇتا شەكلى ياكى ئۆز رەسىمىڭىز' : 'پلاكات ئارقا كۆرۈنۈشى ۋە مەھسۇلات'}
+              {studioMode === 'label' ? s.jarSectionTitle : s.posterSectionTitle}
             </span>
             {productPhotoSrc && (
               <button
@@ -2023,7 +2153,7 @@ export function MedicineBrandStudio() {
                 }}
                 className="text-[11px] text-red-500 hover:underline"
               >
-                يۈكلەنگەن رەسىمنى ئۆچۈرۈش
+                {s.removeUploadedPhoto}
               </button>
             )}
           </div>
@@ -2045,31 +2175,31 @@ export function MedicineBrandStudio() {
             <Upload className="w-4 h-4" />
             <span>
               {enhancingPhoto
-                ? 'قۇتا سۈرىتى ياخشىلىنىۋاتىدۇ…'
+                ? s.jarEnhancingBusy
                 : productPhotoSrc
-                ? 'باشقا قۇتا / مەھسۇلات رەسىمى ئالماشتۇرۇش'
-                : 'ئۆز مەھسۇلات قۇتىڭىزنىڭ رەسىمىنى يۈكلەش (ئىختىيارىي)'}
+                ? s.replaceProductPhoto
+                : s.uploadProductPhoto}
             </span>
           </button>
           {productPhotoSrc && !productPhotoEnhanced && (
             <button type="button" disabled={enhancingPhoto} onClick={() => void enhanceJarPhoto(productPhotoSrc, false)}
               className="text-xs font-semibold text-emerald-700 hover:underline disabled:opacity-50 dark:text-emerald-300">
-              بار قۇتا سۈرىتىنى ياخشىلاش
+              {s.enhanceExistingJarBtn}
             </button>
           )}
           {studioMode === 'label' && containerType === 'custom-photo' && productPhotoSrc && (
             <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
               <input type="checkbox" checked={closeUpJar} onChange={(e) => setCloseUpJar(e.target.checked)} className="accent-emerald-600" />
-              قۇتىنى يېقىندىن كۆرسىتىش
+              {s.closeUpJarLabel}
             </label>
           )}
 
           {studioMode === 'label' ? (
             <div className="grid grid-cols-3 gap-2">
               {[
-                { id: 'white-jar' as const, label: 'ئاق مەلھەم قۇتا' },
-                { id: 'amber-jar' as const, label: 'ئەينەك شىشە قۇتا' },
-                { id: 'custom-photo' as const, label: 'ئۆز قۇتا رەسىمىم', disabled: !productPhotoSrc },
+                { id: 'white-jar' as const, label: s.whiteJarOpt },
+                { id: 'amber-jar' as const, label: s.amberJarOpt },
+                { id: 'custom-photo' as const, label: s.customJarOpt, disabled: !productPhotoSrc },
               ].map((opt) => (
                 <button
                   key={opt.id}
@@ -2090,9 +2220,9 @@ export function MedicineBrandStudio() {
             <div className="space-y-2">
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { id: 'botanical-studio' as const, label: 'تەييار گىياھ ستۇدىيە' },
-                  { id: 'custom-photo' as const, label: 'ئۆز رەسىمىم تولۇق', disabled: !productPhotoSrc },
-                  { id: 'ai-bg' as const, label: 'AI گىياھ كۆرۈنۈشى', disabled: !aiBgSrc },
+                  { id: 'botanical-studio' as const, label: s.botanicalStudioOpt },
+                  { id: 'custom-photo' as const, label: s.customPosterPhotoOpt, disabled: !productPhotoSrc },
+                  { id: 'ai-bg' as const, label: s.aiBgOpt, disabled: !aiBgSrc },
                 ].map((opt) => (
                   <button
                     key={opt.id}
@@ -2118,18 +2248,18 @@ export function MedicineBrandStudio() {
                 {generatingBg ? (
                   <>
                     <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>AI تەبىئىي گىياھ ئارقا كۆرۈنۈشى ياساۋاتىدۇ...</span>
+                    <span>{s.aiBgBusy}</span>
                   </>
                 ) : (
                   <>
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>AI بىلەن يېڭى تەبىئىي گىياھ ئارقا كۆرۈنۈشى ياساش (ھەقسىز)</span>
+                    <span>{s.aiBgBtn}</span>
                   </>
                 )}
               </button>
               <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-slate-600 dark:text-slate-300">
-                  ChatGPT Plus تا قۇتا/گىياھ رەسىمى ياساپ مۇشۇ يەرگە يۈكلىمەكچىمۇ؟
+                  {s.chatGptHelperText}
                 </span>
                 <button
                   type="button"
@@ -2137,7 +2267,7 @@ export function MedicineBrandStudio() {
                   className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap"
                 >
                   {copiedChatGptPrompt ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                  <span>{copiedChatGptPrompt ? 'كۆچۈرۈلدى' : 'بۇيرۇقنى كۆچۈرۈش'}</span>
+                  <span>{copiedChatGptPrompt ? s.copiedBtn : s.copyPromptBtn}</span>
                 </button>
               </div>
             </div>
@@ -2154,14 +2284,14 @@ export function MedicineBrandStudio() {
                     onChange={(e) => setStampOnPhoto(e.target.checked)}
                     className="accent-emerald-600"
                   />
-                  <span>رەسىمدىكى قۇتا يۈزىگە ماركا چاپلاش</span>
+                  <span>{s.stampOnPhotoLabel}</span>
                 </label>
               )}
               {(studioMode === 'label' || stampOnPhoto) && (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <div className="flex justify-between text-[11px] text-slate-600 dark:text-slate-300 mb-1">
-                      <span>ماركا ئېگىزلىكى</span>
+                      <span>{s.labelYLabel}</span>
                       <span>{labelYPercent}%</span>
                     </div>
                     <input
@@ -2175,7 +2305,7 @@ export function MedicineBrandStudio() {
                   </div>
                   <div>
                     <div className="flex justify-between text-[11px] text-slate-600 dark:text-slate-300 mb-1">
-                      <span>ماركا كەڭلىكى</span>
+                      <span>{s.labelScaleLabel}</span>
                       <span>{labelScalePercent}%</span>
                     </div>
                     <input
@@ -2196,9 +2326,9 @@ export function MedicineBrandStudio() {
           {/* Theme + Ratio + Toggles */}
           <div className="grid grid-cols-3 gap-2">
             {[
-              { id: 'emerald-gold' as const, label: 'زۇمرەت-ئالتۇن' },
-              { id: 'royal-copper' as const, label: 'شاھانە قىزغۇچ' },
-              { id: 'olive-cream' as const, label: 'زەيتۇن-قايماق' },
+              { id: 'emerald-gold' as const, label: s.themeEmerald },
+              { id: 'royal-copper' as const, label: s.themeRoyal },
+              { id: 'olive-cream' as const, label: s.themeOlive },
             ].map((th) => (
               <button
                 key={th.id}
@@ -2216,18 +2346,24 @@ export function MedicineBrandStudio() {
           </div>
 
           {(studioMode === 'label' || studioMode === 'poster') && <div className="grid grid-cols-3 gap-2">
-            {(Object.keys(RATIO_DIMENSIONS) as StudioRatio[]).map((r) => (
+            {(
+              [
+                { id: '1:1' as const, label: s.ratioSquare },
+                { id: '4:5' as const, label: s.ratioPortrait },
+                { id: '9:16' as const, label: s.ratioStory },
+              ]
+            ).map((r) => (
               <button
-                key={r}
+                key={r.id}
                 type="button"
-                onClick={() => setRatio(r)}
+                onClick={() => setRatio(r.id)}
                 className={`py-2 px-2 rounded-xl border text-[10px] font-semibold transition ${
-                  ratio === r
+                  ratio === r.id
                     ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
                     : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
                 }`}
               >
-                {RATIO_DIMENSIONS[r].label}
+                {r.label}
               </button>
             ))}
           </div>}
@@ -2240,7 +2376,7 @@ export function MedicineBrandStudio() {
                 onChange={(e) => setShowOrnaments(e.target.checked)}
                 className="accent-emerald-600"
               />
-              <span>نەقىشلىك ئالتۇن رامكا</span>
+              <span>{s.showOrnamentsLabel}</span>
             </label>
             {(studioMode === 'label' || studioMode === 'poster') && <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -2249,7 +2385,7 @@ export function MedicineBrandStudio() {
                 onChange={(e) => setCurvedTitle(e.target.checked)}
                 className="accent-emerald-600"
               />
-              <span>قۇتا يۈزىگە ئەگىپ يېزىش</span>
+              <span>{s.curvedTitleLabel}</span>
             </label>}
           </div>
         </div>
@@ -2268,14 +2404,14 @@ export function MedicineBrandStudio() {
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
             <h3 className="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2">
               <ImageIcon className="w-4 h-4 text-emerald-500" />
-              <span>لايىھە كۆرۈنۈشى <bdi>({previewDimensions.w * exportScale}×{previewDimensions.h * exportScale})</bdi></span>
+              <span>{s.previewTitle} <bdi>({previewDimensions.w * exportScale}×{previewDimensions.h * exportScale})</bdi></span>
             </h3>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setRenderTick((n) => n + 1)}
                 className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition"
-                title="قايتا سىزىش"
+                title={s.redrawTitle}
               >
                 <RefreshCw className="w-4 h-4" />
               </button>
@@ -2286,31 +2422,31 @@ export function MedicineBrandStudio() {
                 className="flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-md shadow-emerald-500/20 transition disabled:opacity-50"
               >
                 <Download className="w-4 h-4" />
-                <span>{exporting ? 'تەييارلىنىۋاتىدۇ…' : 'رەسىم چۈشۈرۈش'}</span>
+                <span>{exporting ? s.exportingBtn : s.downloadBtn}</span>
               </button>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <label className="flex items-center gap-2">
-              ئېنىقلىق
+              {s.resolutionLabel}
               <select className="rounded-lg border border-slate-300 bg-transparent px-2 py-1 dark:border-slate-700 dark:bg-slate-900" value={exportScale} onChange={(e) => setExportScale(e.target.value === '2' ? 2 : 1)}>
                 <option value="1">1×</option><option value="2">2×</option>
               </select>
             </label>
             <label className="flex items-center gap-2">
-              ھۆججەت تىپى
+              {s.formatLabel}
               <select className="rounded-lg border border-slate-300 bg-transparent px-2 py-1 dark:border-slate-700 dark:bg-slate-900" value={exportFormat} onChange={(e) => setExportFormat(e.target.value === 'jpeg' ? 'jpeg' : 'png')}>
                 <option value="png">PNG</option><option value="jpeg">JPG</option>
               </select>
             </label>
-            {!productName.trim() && <span className="text-slate-600 dark:text-slate-400">چۈشۈرۈش ئۈچۈن مەھسۇلات نامىنى كىرگۈزۈڭ.</span>}
-            {studioMode === 'photo-poster' && !posterPhotoSrc && <span className="text-slate-600 dark:text-slate-400">چۈشۈرۈش ئۈچۈن ياخشىلانغان رەسىمدىن بىرنى تاللاڭ.</span>}
+            {!productName.trim() && <span className="text-slate-600 dark:text-slate-400">{s.needProductNameHint}</span>}
+            {studioMode === 'photo-poster' && !posterPhotoSrc && <span className="text-slate-600 dark:text-slate-400">{s.needPhotoVariantHint}</span>}
           </div>
 
           <div aria-busy={!previewReady} className="flex items-center justify-center bg-slate-100 dark:bg-slate-950/60 rounded-2xl p-4 border border-dashed border-slate-200 dark:border-slate-800">
             <canvas
               ref={canvasRef}
-              aria-label="مەھسۇلات لايىھەسىنىڭ كۆرۈنۈشى"
+              aria-label={s.canvasAriaLabel}
               className="max-w-full max-h-[620px] w-auto h-auto rounded-xl shadow-xl border border-slate-200 dark:border-slate-800"
             />
           </div>

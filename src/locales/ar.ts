@@ -30,7 +30,7 @@ export const ar = {
   activeModel: "النموذج النشط",
   changeModel: "تغيير النموذج",
   customModelId: "معرف النموذج المخصص (Custom Model ID)",
-  customModelPlaceholder: "مثال: google/gemini-3.8-flash أو meta-llama/llama-3.3-70b-instruct",
+  customModelPlaceholder: "مثال: gemini-direct:gemini-3.5-flash-lite أو google/gemini-2.5-flash",
   saveSettings: "حفظ الإعدادات",
   settingsSaved: "تم حفظ الإعدادات بنجاح!",
   apiKeyNotice: "تُحفظ مفاتيح API الخاصة بك بأمان في متصفحك المحلي فقط ولا تتم مشاركتها أبداً.",

@@ -311,12 +311,12 @@ export default function SettingsPage() {
               {batchApplied ? (
                 <>
                   <CheckCircle2 className="w-4 h-4 animate-bounce" />
-                  <span>تەتبىقلاندى! بارلىق تۈرلەرگە Gemini 3.8 Flash بېكىتىلدى ✓</span>
+                  <span>تەتبىقلاندى! بارلىق تۈرلەرگە سۈكۈتتىكى مودېللار بېكىتىلدى ✓</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4 animate-pulse" />
-                  <span>بارلىق تۈرلەرگە Gemini 3.8 Flash نى تەتبىقلاش</span>
+                  <span>بارلىق تۈرلەرگە سۈكۈتتىكى مودېللارنى تەتبىقلاش</span>
                 </>
               )}
             </button>
@@ -387,7 +387,7 @@ export default function SettingsPage() {
                           setCustomModelForCategory(cat.key, val);
                           if (val.trim()) setModelForCategory(cat.key, val.trim());
                         }}
-                        placeholder="مەسىلەن: google/gemini-3.8-flash"
+                        placeholder="مەسىلەن: gemini-direct:gemini-3.5-flash-lite"
                         className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono outline-none focus:ring-2 focus:ring-blue-500"
                       />
                     </div>

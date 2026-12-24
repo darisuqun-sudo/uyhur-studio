@@ -30,7 +30,7 @@ export const tr = {
   activeModel: "Aktif Model",
   changeModel: "Modeli Değiştir",
   customModelId: "Özel Model Kodu (Custom Model ID)",
-  customModelPlaceholder: "Örn: google/gemini-3.8-flash veya meta-llama/llama-3.3-70b-instruct",
+  customModelPlaceholder: "Örn: gemini-direct:gemini-3.5-flash-lite veya google/gemini-2.5-flash",
   saveSettings: "Ayarları Kaydet",
   settingsSaved: "Ayarlar başarıyla kaydedildi!",
   apiKeyNotice: "API anahtarlarınız yalnızca yerel tarayıcınızda güvenle saklanır, hiçbir sunucuya yüklenmez.",
