@@ -16,9 +16,18 @@ import {
 } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import { ModelBadge } from '../../components/ModelBadge';
+import { marketingLocales } from '../../locales/pages';
+
+const platformIcons = {
+  tiktok: Video,
+  instagram: Share2,
+  ecommerce: ShoppingBag,
+  telegram: Send,
+} as const;
 
 export default function MarketingPage() {
-  const { t, selectedModels, openRouterApiKey, geminiApiKey, addHistory } = useSettings();
+  const { t, language, selectedModels, openRouterApiKey, geminiApiKey, addHistory } = useSettings();
+  const m = marketingLocales[language];
 
   const [topic, setTopic] = useState('');
   const [platform, setPlatform] = useState('tiktok');
@@ -28,19 +37,8 @@ export default function MarketingPage() {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const platforms = [
-    { id: 'tiktok', label: 'TikTok / Reels قىسقا سىن', icon: Video },
-    { id: 'instagram', label: 'Instagram / فىلىم ۋە رەسىم', icon: Share2 },
-    { id: 'ecommerce', label: 'تور دۇكىنى ۋە مەھسۇلات', icon: ShoppingBag },
-    { id: 'telegram', label: 'Telegram / خەۋەر قانىلى', icon: Send },
-  ];
-
-  const tones = [
-    { id: 'hook', label: '🎯 خېرىدارنى جەلپ قىلىش (High Hook)' },
-    { id: 'story', label: '📖 ھېكايە ۋە تەسىرلىك بايان' },
-    { id: 'urgent', label: '⚡ ئالدىراشلىق ۋە تەشۋىقات پۇرسىتى' },
-    { id: 'trust', label: '🤝 كەسپىي ۋە ئىشەنچلىك ئوبراز' },
-  ];
+  const platforms = m.platforms.map((item) => ({ ...item, icon: platformIcons[item.id] }));
+  const tones = m.tones;
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,13 +70,13 @@ export default function MarketingPage() {
 
       addHistory({
         type: 'marketing',
-        title: `ماركېتىنگ: ${topic.slice(0, 30)}...`,
+        title: `${t.navMarketing}: ${topic.slice(0, 30)}...`,
         input: { topic, platform, tone },
         output: data.content,
         modelUsed: selectedModels.marketing,
       });
-    } catch (err: any) {
-      setError(err.message || 'خاتالىق كۆرۈلدى');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : m.genericError);
     } finally {
       setLoading(false);
     }
@@ -126,7 +124,7 @@ export default function MarketingPage() {
             {/* Topic Input */}
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                تەشۋىق قىلماقچى بولغان تېما ياكى مەھسۇلات:
+                {m.topicLabel}
               </label>
               <textarea
                 rows={3}
@@ -134,7 +132,7 @@ export default function MarketingPage() {
                 maxLength={5000}
                 aria-label={t.featureMarketingTitle}
                 onChange={(e) => setTopic(e.target.value)}
-                placeholder="مەسىلەن: ئەنئەنىۋى ئۇيغۇر ئېسىل دوپپىلىرى، ساپ پاختا، ئېسىل كۆرۈنۈش، كۈز پەسىللىك تەشۋىقات..."
+                placeholder={m.topicPlaceholder}
                 className="w-full p-3 text-xs rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-500 leading-relaxed resize-none"
               />
             </div>
@@ -142,7 +140,7 @@ export default function MarketingPage() {
             {/* Target Platform */}
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                نىشان سۇپا:
+                {m.platformLabel}
               </label>
               <div className="grid grid-cols-2 gap-2">
                 {platforms.map((p) => {
@@ -169,7 +167,7 @@ export default function MarketingPage() {
             {/* Tone Selector */}
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                ئىلان ئۇسلۇبى ۋە ئاھاڭى:
+                {m.toneLabel}
               </label>
               <div className="space-y-1.5">
                 {tones.map((item) => (
@@ -198,12 +196,12 @@ export default function MarketingPage() {
               {loading ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>ۋىرۇسلۇق ئىلان پىلانلىنىۋاتىدۇ...</span>
+                  <span>{m.generatingBtn}</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4" />
-                  <span>تەشۋىقات ئىلان تېكىستى ھاسىللاش</span>
+                  <span>{m.generateBtn}</span>
                 </>
               )}
             </button>
@@ -224,7 +222,7 @@ export default function MarketingPage() {
               <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <Megaphone className="w-4 h-4 text-amber-500" />
-                  <span>ھاسىل بولغان كەسپىي ئىلان تېكىستى</span>
+                  <span>{m.outputTitle}</span>
                 </h3>
 
                 {result && (
@@ -232,7 +230,7 @@ export default function MarketingPage() {
                     <button
                       onClick={handleSpeak}
                       className="p-1.5 text-slate-500 hover:text-amber-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-                      title="ئاۋازلىق ئوقۇش"
+                      title={m.speakTitle}
                     >
                       <Volume2 className="w-4 h-4" />
                     </button>
@@ -241,7 +239,7 @@ export default function MarketingPage() {
                       className="flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100 border border-amber-200 dark:border-amber-800 transition font-semibold"
                     >
                       {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copied ? 'كۆچۈرۈلدى!' : 'تېكىستنى كۆچۈرۈش'}</span>
+                      <span>{copied ? m.copiedBtn : m.copyBtn}</span>
                     </button>
                   </div>
                 )}
@@ -251,8 +249,8 @@ export default function MarketingPage() {
                 {loading ? (
                   <div className="flex flex-col items-center justify-center p-12 text-slate-400 space-y-3 animate-pulse text-center">
                     <Megaphone className="w-12 h-12 animate-bounce text-amber-500" />
-                    <p className="text-sm font-bold">بازارشۇناسلىق پىسخىكىسى بويىچە لايىھەلىنىۋاتىدۇ...</p>
-                    <p className="text-xs">خېرىدارنى جەلپ قىلىش ماۋزۇسى ۋە بەلگىلەر تۈزۈلۈۋاتىدۇ.</p>
+                    <p className="text-sm font-bold">{m.loadingTitle}</p>
+                    <p className="text-xs">{m.loadingDesc}</p>
                   </div>
                 ) : result ? (
                   <div className="p-4 rounded-2xl bg-slate-50/60 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
@@ -262,7 +260,7 @@ export default function MarketingPage() {
                   <div className="text-center py-16 text-slate-400 dark:text-slate-500 space-y-2">
                     <Megaphone className="w-12 h-12 mx-auto stroke-1" />
                     <p className="text-xs">
-                      سول تەرەپتىن سۇپا ۋە مەزمۇننى كىرگۈزۈپ «ھاسىللاش» نى بېسىڭ.
+                      {m.emptyHint}
                     </p>
                   </div>
                 )}
@@ -271,8 +269,8 @@ export default function MarketingPage() {
 
             {result && (
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-400 flex items-center justify-between">
-                <span>{result.length} ھەرپ</span>
-                {copied && <span className="text-emerald-500 font-bold">پۈتۈن ئىلان كۆچۈرۈلدى!</span>}
+                <span>{result.length} {m.charSuffix}</span>
+                {copied && <span className="text-emerald-500 font-bold">{m.copiedToast}</span>}
               </div>
             )}
           </div>

@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { NextRequest } from 'next/server';
+import type { NextRequest } from 'next/server';
 
 export const ADMIN_COOKIE_NAME = 'aqil_admin_session';
 const SESSION_DURATION_MS = 12 * 60 * 60 * 1000; // 12 hours

@@ -16,6 +16,13 @@ export interface StudioTranslations {
   templateSavedNotice: string;
   templateDeletedNotice: string;
   deleteTemplateTitle: string;
+  exportBackupBtn: string;
+  importBackupBtn: string;
+  backupExportedNotice: string;
+  backupImportedNotice: string;
+  backupImportError: string;
+  cloudDraftsLabel: string;
+  cloudSaveBtn: string;
   modePhotoPoster: string;
   modeLabel: string;
   modePoster: string;
@@ -129,6 +136,13 @@ export const studioLocales: Record<Language, StudioTranslations> = {
     templateSavedNotice: 'قېلىپ ساقلاندى.',
     templateDeletedNotice: 'قېلىپ ئۆچۈرۈلدى.',
     deleteTemplateTitle: 'قېلىپنى ئۆچۈرۈش',
+    exportBackupBtn: 'ھۆججەت چۈشۈرۈش (.json)',
+    importBackupBtn: 'ھۆججەتتىن ئېچىش',
+    backupExportedNotice: 'قېلىپ ھۆججىتى چۈشۈرۈلدى (باشقا ئۈسكۈنىدە ئاچالايسىز).',
+    backupImportedNotice: 'قېلىپ ھۆججەتتىن ئوڭۇشلۇق ئېچىلدى.',
+    backupImportError: 'تاللانغان قېلىپ ھۆججىتى ئىناۋەتسىز.',
+    cloudDraftsLabel: 'بۇلۇت قېلىپلىرى',
+    cloudSaveBtn: 'بۇلۇتقا ساقلاش',
     modePhotoPoster: 'رەسىمدىن كەسپىي ئېلان',
     modeLabel: 'قۇتا يۈزىگە ماركا چاپلاش',
     modePoster: 'مەھسۇلات تەشۋىقات ئىلانى',
@@ -240,6 +254,13 @@ export const studioLocales: Record<Language, StudioTranslations> = {
     templateSavedNotice: 'Template saved.',
     templateDeletedNotice: 'Template deleted.',
     deleteTemplateTitle: 'Delete template',
+    exportBackupBtn: 'Export (.json)',
+    importBackupBtn: 'Import File',
+    backupExportedNotice: 'Template backup exported (portable across devices).',
+    backupImportedNotice: 'Template imported from file.',
+    backupImportError: 'Invalid template backup file.',
+    cloudDraftsLabel: 'Cloud Templates',
+    cloudSaveBtn: 'Save to Cloud',
     modePhotoPoster: 'Photo Ad Poster',
     modeLabel: 'Jar Label Studio',
     modePoster: 'Promo Poster',
@@ -351,6 +372,13 @@ export const studioLocales: Record<Language, StudioTranslations> = {
     templateSavedNotice: 'Şablon kaydedildi.',
     templateDeletedNotice: 'Şablon silindi.',
     deleteTemplateTitle: 'Şablonu sil',
+    exportBackupBtn: 'Dışa Aktar (.json)',
+    importBackupBtn: 'Dosyadan Aç',
+    backupExportedNotice: 'Şablon dosyası indirildi (tüm cihazlara taşınabilir).',
+    backupImportedNotice: 'Şablon dosyadan yüklendi.',
+    backupImportError: 'Geçersiz şablon dosyası.',
+    cloudDraftsLabel: 'Bulut Şablonları',
+    cloudSaveBtn: 'Buluta Kaydet',
     modePhotoPoster: 'Fotoğraftan Afiş',
     modeLabel: 'Kutuya Etiket Bas',
     modePoster: 'Tanıtım Afişi',
@@ -462,6 +490,13 @@ export const studioLocales: Record<Language, StudioTranslations> = {
     templateSavedNotice: 'تم حفظ القالب.',
     templateDeletedNotice: 'تم حذف القالب.',
     deleteTemplateTitle: 'حذف القالب',
+    exportBackupBtn: 'تصدير ملف (.json)',
+    importBackupBtn: 'استيراد من ملف',
+    backupExportedNotice: 'تم تنزيل ملف القالب (يعمل على أي جهاز).',
+    backupImportedNotice: 'تم فتح القالب من الملف بنجاح.',
+    backupImportError: 'ملف القالب غير صالح.',
+    cloudDraftsLabel: 'قوالب السحابة',
+    cloudSaveBtn: 'حفظ في السحابة',
     modePhotoPoster: 'إعلان احترافي من الصورة',
     modeLabel: 'طباعة الملصق على العبوة',
     modePoster: 'بوستر ترويجي للمنتج',

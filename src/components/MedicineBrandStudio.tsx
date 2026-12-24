@@ -19,7 +19,11 @@ import {
   Check,
   Trash2,
   BookmarkPlus,
+  FileDown,
+  FileUp,
+  Cloud,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { IMAGE_ACCEPT, MAX_UPLOAD_BYTES } from '../lib/media-limits';
 import { extractPosterHighlights, extractStudioCopy, type StudioCopy } from '../lib/studio-copy';
@@ -731,12 +735,14 @@ function drawPhotoPoster(
 
 export function MedicineBrandStudio() {
   const { openRouterApiKey, geminiApiKey, selectedModels, language } = useSettings();
+  const { isAdmin } = useAuth();
   const s = studioLocales[language];
   const isRtl = language === 'ug' || language === 'ar';
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const productPhotoInputRef = useRef<HTMLInputElement>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const enhancementInputRef = useRef<HTMLInputElement>(null);
+  const importBackupInputRef = useRef<HTMLInputElement>(null);
   const enhancementRequest = useRef<AbortController | null>(null);
 
   // Saved brand profile
@@ -785,6 +791,8 @@ export function MedicineBrandStudio() {
   const [notice, setNotice] = useState('');
   const [savedTemplates, setSavedTemplates] = useState<StudioDraftMeta[]>([]);
   const [templateName, setTemplateName] = useState('');
+  const [cloudConfigured, setCloudConfigured] = useState(false);
+  const [cloudDrafts, setCloudDrafts] = useState<Array<{ id: string; name: string; savedAt: number; data: typeof draft }>>([]);
 
   // Status
   const [extracting, setExtracting] = useState(false);
@@ -816,7 +824,16 @@ export function MedicineBrandStudio() {
 
   useEffect(() => {
     void listStudioDrafts().then(setSavedTemplates).catch(() => {});
-  }, []);
+    if (!isAdmin) return;
+    void fetch('/api/cloud-drafts', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { configured?: boolean; drafts?: Array<{ id: string; name: string; savedAt: number; data: typeof draft }> } | null) => {
+        if (!payload) return;
+        setCloudConfigured(Boolean(payload.configured));
+        if (Array.isArray(payload.drafts)) setCloudDrafts(payload.drafts);
+      })
+      .catch(() => {});
+  }, [isAdmin]);
 
   const applyDraftSnapshot = async (saved: typeof draft) => {
     setBrandName(saved.brandName);
@@ -924,6 +941,76 @@ export function MedicineBrandStudio() {
       setNotice(s.templateDeletedNotice);
     } catch {
       setError(s.draftError);
+    } finally {
+      setDraftBusy(false);
+    }
+  };
+
+  const handleExportBackup = () => {
+    try {
+      const payload = JSON.stringify({ version: 1, exportedAt: Date.now(), data: draft }, null, 2);
+      const blob = new Blob([payload], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const slug = (productName || brandName || 'studio-template').trim().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s+/g, '-').slice(0, 48) || 'studio-template';
+      a.href = url;
+      a.download = `${slug}.izden.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setNotice(s.backupExportedNotice);
+    } catch {
+      setError(s.draftError);
+    }
+  };
+
+  const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (!file) return;
+    setDraftBusy(true);
+    setError(null);
+    setNotice('');
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as { data?: typeof draft } | typeof draft;
+      const snapshot = parsed && typeof parsed === 'object' && 'data' in parsed && parsed.data ? parsed.data : parsed;
+      if (!snapshot || typeof snapshot !== 'object' || !('studioMode' in snapshot)) {
+        setError(s.backupImportError);
+        return;
+      }
+      await applyDraftSnapshot({ ...draft, ...snapshot });
+      setNotice(s.backupImportedNotice);
+    } catch {
+      setError(s.backupImportError);
+    } finally {
+      setDraftBusy(false);
+    }
+  };
+
+  const handleCloudDraft = async (action: 'save' | 'delete', id?: string) => {
+    if (!isAdmin || !cloudConfigured) return;
+    setDraftBusy(true);
+    setError(null);
+    setNotice('');
+    try {
+      const res = await fetch('/api/cloud-drafts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          action === 'delete'
+            ? { action: 'delete', id }
+            : { action: 'save', name: templateName.trim() || productName.trim() || brandName.trim() || 'Cloud Template', data: draft },
+        ),
+      });
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload.error || s.draftError);
+      if (Array.isArray(payload.drafts)) setCloudDrafts(payload.drafts);
+      if (action === 'save') setTemplateName('');
+      setNotice(action === 'delete' ? s.templateDeletedNotice : s.templateSavedNotice);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : s.draftError);
     } finally {
       setDraftBusy(false);
     }
@@ -1758,10 +1845,19 @@ export function MedicineBrandStudio() {
           <div className="flex flex-wrap gap-2 text-xs">
             <button type="button" disabled={draftBusy || extracting || generatingBg || enhancingPhoto} onClick={() => void handleDraft('save')} className="rounded-xl bg-emerald-600 px-3 py-2 font-bold text-white disabled:opacity-50">{s.saveDraft}</button>
             <button type="button" disabled={draftBusy || extracting || generatingBg || enhancingPhoto} onClick={() => void handleDraft('load')} className="rounded-xl border border-slate-300 px-3 py-2 dark:border-slate-700 disabled:opacity-50">{s.loadDraft}</button>
+            <button type="button" disabled={draftBusy || enhancingPhoto} onClick={handleExportBackup} className="inline-flex items-center gap-1 rounded-xl border border-slate-300 px-2.5 py-2 dark:border-slate-700 disabled:opacity-50">
+              <FileDown className="w-3.5 h-3.5" />
+              <span>{s.exportBackupBtn}</span>
+            </button>
+            <input ref={importBackupInputRef} type="file" accept="application/json,.json" onChange={(e) => void handleImportBackup(e)} className="hidden" />
+            <button type="button" disabled={draftBusy || enhancingPhoto} onClick={() => importBackupInputRef.current?.click()} className="inline-flex items-center gap-1 rounded-xl border border-slate-300 px-2.5 py-2 dark:border-slate-700 disabled:opacity-50">
+              <FileUp className="w-3.5 h-3.5" />
+              <span>{s.importBackupBtn}</span>
+            </button>
           </div>
 
           <div className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 space-y-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 type="text"
                 maxLength={60}
@@ -1779,6 +1875,17 @@ export function MedicineBrandStudio() {
                 <BookmarkPlus className="w-3.5 h-3.5" />
                 <span>{s.saveTemplateBtn}</span>
               </button>
+              {isAdmin && cloudConfigured && (
+                <button
+                  type="button"
+                  disabled={draftBusy || extracting || generatingBg || enhancingPhoto}
+                  onClick={() => void handleCloudDraft('save')}
+                  className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
+                >
+                  <Cloud className="w-3.5 h-3.5" />
+                  <span>{s.cloudSaveBtn}</span>
+                </button>
+              )}
             </div>
             {savedTemplates.length > 0 && (
               <div className="space-y-1.5 pt-1">
@@ -1805,6 +1912,41 @@ export function MedicineBrandStudio() {
                         onClick={() => void handleDeleteTemplate(tpl.id)}
                         title={s.deleteTemplateTitle}
                         aria-label={`${s.deleteTemplateTitle}: ${tpl.name}`}
+                        className="px-1.5 py-1 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 transition"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {isAdmin && cloudConfigured && cloudDrafts.length > 0 && (
+              <div className="space-y-1.5 pt-1 border-t border-slate-200/70 dark:border-slate-800/70">
+                <p className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1">
+                  <Cloud className="w-3 h-3" />
+                  <span>{s.cloudDraftsLabel} ({cloudDrafts.length})</span>
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {cloudDrafts.map((cd) => (
+                    <div
+                      key={cd.id}
+                      className="inline-flex items-center rounded-xl border border-blue-200 dark:border-blue-800 bg-white dark:bg-slate-900 text-xs overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        disabled={draftBusy}
+                        onClick={() => void applyDraftSnapshot({ ...draft, ...cd.data }).then(() => setNotice(s.draftLoadedNotice))}
+                        className="px-2.5 py-1 font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition truncate max-w-[150px]"
+                      >
+                        {cd.name}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={draftBusy}
+                        onClick={() => void handleCloudDraft('delete', cd.id)}
+                        title={s.deleteTemplateTitle}
+                        aria-label={`${s.deleteTemplateTitle}: ${cd.name}`}
                         className="px-1.5 py-1 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 transition"
                       >
                         <Trash2 className="w-3 h-3" />

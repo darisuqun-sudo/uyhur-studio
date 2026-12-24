@@ -16,9 +16,19 @@ import {
 } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import { ModelBadge } from '../../components/ModelBadge';
+import { writerLocales } from '../../locales/pages';
+
+const modeIcons = {
+  grammar: CheckCircle,
+  polish: Sparkles,
+  expand: Maximize2,
+  summarize: Minimize2,
+  latin: Repeat,
+} as const;
 
 export default function WriterPage() {
-  const { t, selectedModels, openRouterApiKey, geminiApiKey, addHistory } = useSettings();
+  const { t, language, selectedModels, openRouterApiKey, geminiApiKey, addHistory } = useSettings();
+  const w = writerLocales[language];
 
   const [inputText, setInputText] = useState('');
   const [outputText, setOutputText] = useState('');
@@ -37,13 +47,7 @@ export default function WriterPage() {
     } catch {}
   }, []);
 
-  const modes = [
-    { id: 'grammar', label: 'ئىملا ۋە گرامماتىكا تۈزىتىش', icon: CheckCircle },
-    { id: 'polish', label: 'ئەدەبىي / رەسمىي تۈزەش', icon: Sparkles },
-    { id: 'expand', label: 'كېڭەيتىپ ماقالە قىلىش', icon: Maximize2 },
-    { id: 'summarize', label: 'قىسقارتىپ خۇلاسىلەش', icon: Minimize2 },
-    { id: 'latin', label: 'ئەرەب يېزىقى ↔ ULY لاتىنچە', icon: Repeat },
-  ];
+  const modes = w.modes.map((item) => ({ ...item, icon: modeIcons[item.id] }));
 
   const handleProcess = async () => {
     if (!inputText.trim() || loading) return;
@@ -72,13 +76,13 @@ export default function WriterPage() {
 
       addHistory({
         type: 'writer',
-        title: `ئەقلىي يېزىقچىلىق (${mode}): ${inputText.slice(0, 30)}...`,
+        title: `${t.featureWriterTitle} (${mode}): ${inputText.slice(0, 30)}...`,
         input: { text: inputText, mode },
         output: data.result,
         modelUsed: selectedModels.writer,
       });
-    } catch (err: any) {
-      setError(err.message || 'خاتالىق كۆرۈلدى');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : w.genericError);
     } finally {
       setLoading(false);
     }
@@ -112,7 +116,7 @@ export default function WriterPage() {
       <div className="studio-strip p-4 space-y-2">
         <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2">
           <PenTool className="w-4 h-4 text-purple-500" />
-          <span>تەھرىرلەش ۋە ئىجادىيەت مەقسىتى:</span>
+          <span>{w.purposeLabel}</span>
         </label>
 
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -145,10 +149,10 @@ export default function WriterPage() {
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <span className="text-xs font-bold text-slate-800 dark:text-white">
-                ئەسلى يېزىق / دەسلەپكى لايىھە
+                {w.inputTitle}
               </span>
               <span className="text-[11px] text-slate-400">
-                {inputText.length} ھەرپ
+                {inputText.length} {w.charSuffix}
               </span>
             </div>
 
@@ -158,7 +162,7 @@ export default function WriterPage() {
               maxLength={20000}
               aria-label={t.featureWriterTitle}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder="بۇ يەرگە تەكشۈرمەكچى، پىششىقلىماقچى ياكى كېڭەيتمەكچى بولغان ئۇيغۇرچە يېزىقنى كىرگۈزۈڭ..."
+              placeholder={w.placeholder}
               className="w-full mt-3 p-2 bg-transparent text-slate-900 dark:text-slate-100 text-sm leading-relaxed border-none outline-none resize-none"
             />
           </div>
@@ -172,12 +176,12 @@ export default function WriterPage() {
               {loading ? (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>تەھرىرلىنىۋاتىدۇ...</span>
+                  <span>{w.processingBtn}</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>تەھرىرلەش ۋە بىر تەرەپ قىلىش</span>
+                  <span>{w.processBtn}</span>
                 </>
               )}
             </button>
@@ -189,7 +193,7 @@ export default function WriterPage() {
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <span className="text-xs font-bold text-slate-800 dark:text-white">
-                پىششىقلانغان يېڭى نەتىجە
+                {w.outputTitle}
               </span>
 
               {outputText && (
@@ -197,7 +201,7 @@ export default function WriterPage() {
                   <button
                     onClick={handleSpeak}
                     className="p-1.5 text-slate-500 hover:text-purple-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-                    title="ئاۋازلىق ئوقۇش"
+                    title={w.speakTitle}
                   >
                     <Volume2 className="w-4 h-4" />
                   </button>
@@ -206,7 +210,7 @@ export default function WriterPage() {
                     className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-300 hover:bg-purple-100 border border-purple-200 dark:border-purple-800 transition font-semibold"
                   >
                     {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copied ? 'كۆچۈرۈلدى!' : 'كۆچۈرۈش'}</span>
+                    <span>{copied ? w.copiedBtn : w.copyBtn}</span>
                   </button>
                 </div>
               )}
@@ -216,21 +220,21 @@ export default function WriterPage() {
               {loading ? (
                 <div className="flex items-center gap-2 text-slate-400 py-12 animate-pulse justify-center">
                   <RefreshCw className="w-4 h-4 animate-spin text-purple-500" />
-                  <span>سۈنئىي ئىدراك ئىملا ۋە بەدىئىي ئاھاڭنى پىششىقلاۋاتىدۇ...</span>
+                  <span>{w.loadingStatus}</span>
                 </div>
               ) : outputText ? (
                 outputText
               ) : (
                 <div className="text-slate-400 text-xs italic py-8 text-center">
-                  سول تەرەپكە مەزمۇننى كىرگۈزۈپ، مەقسەتلىك كۇنۇپكىنى بېسىڭ.
+                  {w.emptyHint}
                 </div>
               )}
             </div>
           </div>
 
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-400 flex items-center justify-between">
-            <span>{outputText ? `${outputText.length} ھەرپ` : 'تەييار'}</span>
-            {copied && <span className="text-emerald-500 font-bold">كۆچۈرۈۋېلىندى!</span>}
+            <span>{outputText ? `${outputText.length} ${w.charSuffix}` : w.readyLabel}</span>
+            {copied && <span className="text-emerald-500 font-bold">{w.copiedToast}</span>}
           </div>
         </div>
       </div>
